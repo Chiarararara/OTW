@@ -10,3 +10,7 @@ desktop.ini
 # Logs / temporäre Dateien
 *.log
 *.tmp
+
+# Zugangsdaten und Sicherungen
+config.local.php
+*.zip

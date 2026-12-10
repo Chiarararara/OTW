@@ -1,5 +1,7 @@
-# Startseite
 DirectoryIndex index.php
 
-# Interne Ordner sperren – nur index.php und assets/ sind öffentlich
-RedirectMatch 403 ^.*/(app|pages|templates|database|docs)/
+# Interne Ordner und Konfiguration sperren
+RedirectMatch 403 ^.*/(inc|_alt|database|docs)/
+<FilesMatch "^(config\.local\.php|config\.example\.php|verbindung\.php)$">
+    Require all denied
+</FilesMatch>
