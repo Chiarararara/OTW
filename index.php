@@ -108,17 +108,7 @@ function tabelle_ausgeben(array $zeilen) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OTW</title>
-    <style>
-        body { font-family: sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; }
-        nav a { margin-right: 1rem; }
-        table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-        th, td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; }
-        th { background: #eee; }
-        img.produkt { height: 40px; }
-        form.inline { display: inline; }
-        fieldset { margin-top: 1.5rem; }
-        .fehler { color: #b00020; }
-    </style>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <h1>OTW</h1>
@@ -149,7 +139,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</td>
                     <td>
                         <a href="?ansicht=produkte&amp;edit=<?= (int)$p['ProduktID'] ?>">Bearbeiten</a>
-                        <form class="inline" method="post" onsubmit="return confirm('Produkt wirklich löschen?');">
+                        <form class="inline" method="post" data-bestaetigen="Produkt wirklich löschen?">
                             <input type="hidden" name="aktion" value="loeschen">
                             <input type="hidden" name="id" value="<?= (int)$p['ProduktID'] ?>">
                             <button>Löschen</button>
@@ -191,5 +181,6 @@ function tabelle_ausgeben(array $zeilen) {
         <h2>Tabelle <?= h($_GET['tabelle'] ?? '') ?></h2>
         <?php tabelle_ausgeben($zeilen); ?>
     <?php endif; ?>
+    <script src="script.js"></script>
 </body>
 </html>

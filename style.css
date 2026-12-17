@@ -1,0 +1,9 @@
+body { font-family: sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; }
+nav a { margin-right: 1rem; }
+table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+th, td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; }
+th { background: #eee; }
+img.produkt { height: 40px; }
+form.inline { display: inline; }
+fieldset { margin-top: 1.5rem; }
+.fehler { color: #b00020; }
