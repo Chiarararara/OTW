@@ -126,7 +126,7 @@ try {
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    s.Version AS SetVersion, s.Setpreis AS Preis
+                    s.Bild AS Bild, s.Version AS SetVersion, s.Setpreis AS Preis
                FROM Bestellung b
                JOIN Kunde k ON k.KundenID = b.KundenID
                LEFT JOIN Produktset s ON s.BestellID = b.BestellID
@@ -155,7 +155,13 @@ function tabelle_ausgeben(array $zeilen) {
     echo '</tr></thead><tbody>';
     foreach ($zeilen as $z) {
         echo '<tr>';
-        foreach ($z as $wert) { echo '<td>' . h($wert) . '</td>'; }
+        foreach ($z as $spalte => $wert) {
+            if ($spalte === 'Bild' && $wert) {        // Bild-Spalte als Vorschau anzeigen
+                echo '<td><img class="produkt" src="' . h($wert) . '" alt="" width="64" height="64" loading="lazy"></td>';
+            } else {
+                echo '<td>' . h($wert) . '</td>';
+            }
+        }
         echo '</tr>';
     }
     echo '</tbody></table>';
