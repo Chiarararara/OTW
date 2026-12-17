@@ -1,7 +1,6 @@
 <?php
-// Startseite – hier beginnst du mit deiner Webseite.
-// Die Datenbank läuft nur auf dem Server. Lokal siehst du nur HTML/CSS/PHP ohne Datenbank.
-// Zugangsdaten stehen in config.local.php (nur auf dem Server, nie in Git).
+// OTW – Webshop-Verwaltung (angepasst aus dem Bücher-Beispiel)
+// Zugangsdaten stehen in config.local.php (nur auf dem Server, nicht in Git).
 
 $konfig = __DIR__ . '/config.local.php';
 if (!is_file($konfig)) {
@@ -25,11 +24,83 @@ try {
     exit('Verbindung zur Datenbank fehlgeschlagen. Bitte config.local.php prüfen.');
 }
 
-// Zum Starten: alle Tabellen der Datenbank anzeigen
-$tabellen = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
-// TODO: Tabellen mit SELECT und JOIN anzeigen
-// TODO: Datensätze hinzufügen (INSERT), bearbeiten (UPDATE), löschen (DELETE)
+$kategorien = ['Lunchbox', 'Trinkflasche', 'Besteckhuelle', 'Tasche'];
+
+// 1. Produkte hinzufügen, ändern, löschen (nur per POST)
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $aktion = $_POST['aktion'] ?? '';
+    if ($aktion === 'neu') {
+        $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$_POST['bild'], $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+                       $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
+    } elseif ($aktion === 'aendern') {
+        $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
+                              Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
+            ->execute([$_POST['bild'], $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+                       $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
+    } elseif ($aktion === 'loeschen') {
+        $pdo->prepare('DELETE FROM Produkt WHERE ProduktID = ?')->execute([$_POST['id']]);
+    }
+    header('Location: index.php?ansicht=produkte');
+    exit;
+}
+
+// 2. Welche Ansicht?
+$ansicht = $_GET['ansicht'] ?? 'produkte';
+$tabellen = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+$zeilen = [];
+$edit = null;
+$fehler = '';
+
+try {
+    if ($ansicht === 'tabelle') {
+        $name = $_GET['tabelle'] ?? '';
+        if (!in_array($name, $tabellen, true)) {          // nur bekannte Tabellen erlaubt
+            $ansicht = 'produkte';
+        } else {
+            $zeilen = $pdo->query("SELECT * FROM `$name` LIMIT 200")->fetchAll();
+        }
+    }
+    if ($ansicht === 'bestellungen') {                    // JOIN über drei Tabellen
+        $zeilen = $pdo->query(
+            "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
+                    CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde, c.Name AS Challenge
+               FROM Bestellung b
+               JOIN Kunde k ON k.KundenID = b.KundenID
+               LEFT JOIN Challenge c ON c.ChallengeID = k.ChallengeID
+              ORDER BY b.Bestelldatum DESC, b.BestellID DESC
+              LIMIT 200"
+        )->fetchAll();
+    }
+    if ($ansicht === 'produkte') {
+        $zeilen = $pdo->query('SELECT * FROM Produkt ORDER BY Produktname')->fetchAll();
+        if (isset($_GET['edit'])) {
+            $st = $pdo->prepare('SELECT * FROM Produkt WHERE ProduktID = ?');
+            $st->execute([$_GET['edit']]);
+            $edit = $st->fetch() ?: null;
+        }
+    }
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    $fehler = 'Abfrage fehlgeschlagen. Stimmen Tabellen- und Spaltennamen?';
+}
+
+// Hilfsfunktion: beliebige Zeilen als HTML-Tabelle
+function tabelle_ausgeben(array $zeilen) {
+    if (!$zeilen) { echo '<p>Keine Datensätze.</p>'; return; }
+    echo '<table><thead><tr>';
+    foreach (array_keys($zeilen[0]) as $spalte) { echo '<th>' . h($spalte) . '</th>'; }
+    echo '</tr></thead><tbody>';
+    foreach ($zeilen as $z) {
+        echo '<tr>';
+        foreach ($z as $wert) { echo '<td>' . h($wert) . '</td>'; }
+        echo '</tr>';
+    }
+    echo '</tbody></table>';
+}
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -37,14 +108,88 @@ $tabellen = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OTW</title>
+    <style>
+        body { font-family: sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; }
+        nav a { margin-right: 1rem; }
+        table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+        th, td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; }
+        th { background: #eee; }
+        img.produkt { height: 40px; }
+        form.inline { display: inline; }
+        fieldset { margin-top: 1.5rem; }
+        .fehler { color: #b00020; }
+    </style>
 </head>
 <body>
     <h1>OTW</h1>
-    <h2>Tabellen in der Datenbank</h2>
-    <ul>
-    <?php foreach ($tabellen as $t): ?>
-        <li><?= htmlspecialchars($t) ?></li>
-    <?php endforeach; ?>
-    </ul>
+    <nav>
+        <a href="?ansicht=produkte">Produkte</a>
+        <a href="?ansicht=bestellungen">Bestellungen (JOIN)</a>
+        <?php foreach ($tabellen as $t): ?>
+            <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"><?= h($t) ?></a>
+        <?php endforeach; ?>
+    </nav>
+
+    <?php if ($fehler): ?><p class="fehler"><?= h($fehler) ?></p><?php endif; ?>
+
+    <?php if ($ansicht === 'produkte'): ?>
+        <h2>Produkte</h2>
+        <table>
+            <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Aktionen</th></tr></thead>
+            <tbody>
+            <?php foreach ($zeilen as $p): ?>
+                <tr>
+                    <td><?php if (!empty($p['Bild'])): ?><img class="produkt" src="<?= h($p['Bild']) ?>" alt="<?= h($p['Produktname']) ?>"><?php endif; ?></td>
+                    <td><?= h($p['Artikelnummer']) ?></td>
+                    <td><?= h($p['Produktname']) ?></td>
+                    <td><?= h($p['Kategorie']) ?></td>
+                    <td><?= h($p['Material']) ?></td>
+                    <td><?= h($p['Farbe']) ?></td>
+                    <td><?= h($p['Groesse']) ?></td>
+                    <td><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</td>
+                    <td>
+                        <a href="?ansicht=produkte&amp;edit=<?= (int)$p['ProduktID'] ?>">Bearbeiten</a>
+                        <form class="inline" method="post" onsubmit="return confirm('Produkt wirklich löschen?');">
+                            <input type="hidden" name="aktion" value="loeschen">
+                            <input type="hidden" name="id" value="<?= (int)$p['ProduktID'] ?>">
+                            <button>Löschen</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+
+        <fieldset>
+            <legend><?= $edit ? 'Produkt ändern' : 'Neues Produkt' ?></legend>
+            <form method="post">
+                <input type="hidden" name="aktion" value="<?= $edit ? 'aendern' : 'neu' ?>">
+                <?php if ($edit): ?><input type="hidden" name="id" value="<?= (int)$edit['ProduktID'] ?>"><?php endif; ?>
+                <p><label>Bild (Pfad) <input name="bild" value="<?= h($edit['Bild'] ?? '') ?>"></label></p>
+                <p><label>Artikelnummer <input name="artikelnummer" required maxlength="20" value="<?= h($edit['Artikelnummer'] ?? '') ?>"></label></p>
+                <p><label>Produktname <input name="produktname" required maxlength="100" value="<?= h($edit['Produktname'] ?? '') ?>"></label></p>
+                <p><label>Kategorie
+                    <select name="kategorie">
+                    <?php foreach ($kategorien as $k): ?>
+                        <option <?= ($edit && $edit['Kategorie'] === $k) ? 'selected' : '' ?>><?= h($k) ?></option>
+                    <?php endforeach; ?>
+                    </select></label></p>
+                <p><label>Material <input name="material" maxlength="50" value="<?= h($edit['Material'] ?? '') ?>"></label></p>
+                <p><label>Farbe <input name="farbe" maxlength="30" value="<?= h($edit['Farbe'] ?? '') ?>"></label></p>
+                <p><label>Grösse <input name="groesse" maxlength="10" value="<?= h($edit['Groesse'] ?? '') ?>"></label></p>
+                <p><label>Preis <input name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis'] ?? '') ?>"></label></p>
+                <button><?= $edit ? 'Speichern' : 'Hinzufügen' ?></button>
+                <?php if ($edit): ?><a href="?ansicht=produkte">Abbrechen</a><?php endif; ?>
+            </form>
+        </fieldset>
+
+    <?php elseif ($ansicht === 'bestellungen'): ?>
+        <h2>Bestellungen mit Kunde und Challenge</h2>
+        <?php tabelle_ausgeben($zeilen); ?>
+
+    <?php elseif ($ansicht === 'tabelle'): ?>
+        <h2>Tabelle <?= h($_GET['tabelle'] ?? '') ?></h2>
+        <?php tabelle_ausgeben($zeilen); ?>
+    <?php endif; ?>
 </body>
 </html>
