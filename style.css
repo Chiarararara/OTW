@@ -34,6 +34,10 @@ form.inline { display: inline; }
 a { color: var(--gruen-dunkel); }
 button { background: var(--text); color: #fff; border: 0; padding: .35rem .8rem; border-radius: 6px; cursor: pointer; font: inherit; }
 button:hover { background: var(--gruen-dunkel); }
+details.neu { margin-bottom: 1rem; padding: .6rem 1.25rem; background: #fff; border: 1px solid var(--linie); border-top: 4px solid var(--gruen); border-radius: 6px; }
+details.neu summary { cursor: pointer; font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.2rem; }
+tr.bearbeiten td { background: #fffbe6; }
+td input, td select { width: 100%; min-width: 5rem; }
 fieldset { margin-top: 2rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--linie); border-top: 4px solid var(--gruen); border-radius: 6px; }
 legend { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.2rem; padding: 0 .4rem; }
 label { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem; align-items: center; max-width: 36rem; }

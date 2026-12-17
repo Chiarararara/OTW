@@ -130,10 +130,62 @@ function tabelle_ausgeben(array $zeilen) {
 
     <?php if ($ansicht === 'produkte'): ?>
         <h2>Produkte</h2>
+
+        <details class="neu">
+            <summary>Neues Produkt hinzufügen</summary>
+            <form method="post">
+                <input type="hidden" name="aktion" value="neu">
+                <p><label>Bild (Pfad) <input name="bild" placeholder="img/produkt.jpg"></label></p>
+                <p><label>Artikelnummer <input name="artikelnummer" required maxlength="20"></label></p>
+                <p><label>Produktname <input name="produktname" required maxlength="100"></label></p>
+                <p><label>Kategorie
+                    <select name="kategorie">
+                    <?php foreach ($kategorien as $k): ?>
+                        <option><?= h($k) ?></option>
+                    <?php endforeach; ?>
+                    </select></label></p>
+                <p><label>Material <input name="material" maxlength="50"></label></p>
+                <p><label>Farbe <input name="farbe" maxlength="30"></label></p>
+                <p><label>Grösse <input name="groesse" maxlength="10"></label></p>
+                <p><label>Preis <input name="preis" type="number" step="0.05" min="0" required></label></p>
+                <button>Hinzufügen</button>
+            </form>
+        </details>
+
+        <?php if ($edit): ?>
+        <!-- Formular zum Ändern; die Felder in der Tabellenzeile gehören über form="edit" dazu -->
+        <form id="edit" method="post">
+            <input type="hidden" name="aktion" value="aendern">
+            <input type="hidden" name="id" value="<?= (int)$edit['ProduktID'] ?>">
+        </form>
+        <?php endif; ?>
+
         <table>
             <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Aktionen</th></tr></thead>
             <tbody>
             <?php foreach ($zeilen as $p): ?>
+                <?php if ($edit && (int)$edit['ProduktID'] === (int)$p['ProduktID']): ?>
+                <tr class="bearbeiten">
+                    <td><input form="edit" name="bild" value="<?= h($edit['Bild']) ?>"></td>
+                    <td><input form="edit" name="artikelnummer" required maxlength="20" value="<?= h($edit['Artikelnummer']) ?>"></td>
+                    <td><input form="edit" name="produktname" required maxlength="100" value="<?= h($edit['Produktname']) ?>"></td>
+                    <td>
+                        <select form="edit" name="kategorie">
+                        <?php foreach ($kategorien as $k): ?>
+                            <option <?= $edit['Kategorie'] === $k ? 'selected' : '' ?>><?= h($k) ?></option>
+                        <?php endforeach; ?>
+                        </select>
+                    </td>
+                    <td><input form="edit" name="material" maxlength="50" value="<?= h($edit['Material']) ?>"></td>
+                    <td><input form="edit" name="farbe" maxlength="30" value="<?= h($edit['Farbe']) ?>"></td>
+                    <td><input form="edit" name="groesse" maxlength="10" value="<?= h($edit['Groesse']) ?>"></td>
+                    <td><input form="edit" name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis']) ?>"></td>
+                    <td>
+                        <button form="edit">Speichern</button>
+                        <a href="?ansicht=produkte">Abbrechen</a>
+                    </td>
+                </tr>
+                <?php else: ?>
                 <tr>
                     <td><?php if (!empty($p['Bild'])): ?><img class="produkt" src="<?= h($p['Bild']) ?>" alt="<?= h($p['Produktname']) ?>"><?php endif; ?></td>
                     <td><?= h($p['Artikelnummer']) ?></td>
@@ -152,32 +204,10 @@ function tabelle_ausgeben(array $zeilen) {
                         </form>
                     </td>
                 </tr>
+                <?php endif; ?>
             <?php endforeach; ?>
             </tbody>
         </table>
-
-        <fieldset>
-            <legend><?= $edit ? 'Produkt ändern' : 'Neues Produkt' ?></legend>
-            <form method="post">
-                <input type="hidden" name="aktion" value="<?= $edit ? 'aendern' : 'neu' ?>">
-                <?php if ($edit): ?><input type="hidden" name="id" value="<?= (int)$edit['ProduktID'] ?>"><?php endif; ?>
-                <p><label>Bild (Pfad) <input name="bild" value="<?= h($edit['Bild'] ?? '') ?>"></label></p>
-                <p><label>Artikelnummer <input name="artikelnummer" required maxlength="20" value="<?= h($edit['Artikelnummer'] ?? '') ?>"></label></p>
-                <p><label>Produktname <input name="produktname" required maxlength="100" value="<?= h($edit['Produktname'] ?? '') ?>"></label></p>
-                <p><label>Kategorie
-                    <select name="kategorie">
-                    <?php foreach ($kategorien as $k): ?>
-                        <option <?= ($edit && $edit['Kategorie'] === $k) ? 'selected' : '' ?>><?= h($k) ?></option>
-                    <?php endforeach; ?>
-                    </select></label></p>
-                <p><label>Material <input name="material" maxlength="50" value="<?= h($edit['Material'] ?? '') ?>"></label></p>
-                <p><label>Farbe <input name="farbe" maxlength="30" value="<?= h($edit['Farbe'] ?? '') ?>"></label></p>
-                <p><label>Grösse <input name="groesse" maxlength="10" value="<?= h($edit['Groesse'] ?? '') ?>"></label></p>
-                <p><label>Preis <input name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis'] ?? '') ?>"></label></p>
-                <button><?= $edit ? 'Speichern' : 'Hinzufügen' ?></button>
-                <?php if ($edit): ?><a href="?ansicht=produkte">Abbrechen</a><?php endif; ?>
-            </form>
-        </fieldset>
 
     <?php elseif ($ansicht === 'bestellungen'): ?>
         <h2>Bestellungen mit Kunde und Set</h2>
