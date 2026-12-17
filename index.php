@@ -66,60 +66,257 @@ function bild_loeschen(?string $pfad): void {
     }
 }
 
+// ---------- Allgemeine Tabellenverwaltung (gilt für alle Tabellen ausser Produkt) ----------
+function db_fehler(PDOException $e): string {
+    error_log($e->getMessage());
+    $code = (int)($e->errorInfo[1] ?? 0);
+    if ($code === 1451) { return 'Das kann nicht gelöscht werden, weil der Datensatz noch von anderen Daten verwendet wird.'; }
+    if ($code === 1452) { return 'Der gewählte Verweis existiert nicht (Fremdschlüssel).'; }
+    if ($code === 1062) { return 'Dieser Wert existiert bereits und muss eindeutig sein.'; }
+    return 'Die Änderung konnte nicht gespeichert werden. Bitte die Eingaben prüfen.';
+}
+
+// Liest Spalten, Primärschlüssel und Fremdschlüssel einer Tabelle (der Name wurde vorher gegen SHOW TABLES geprüft)
+function tabelle_info(PDO $pdo, string $name): array {
+    $spalten = $pdo->query("SHOW COLUMNS FROM `$name`")->fetchAll();
+    $st = $pdo->prepare('SELECT COLUMN_NAME AS spalte, REFERENCED_TABLE_NAME AS tab, REFERENCED_COLUMN_NAME AS ref
+                           FROM information_schema.KEY_COLUMN_USAGE
+                          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND REFERENCED_TABLE_NAME IS NOT NULL');
+    $st->execute([$name]);
+    $fk = [];
+    foreach ($st->fetchAll() as $r) { $fk[$r['spalte']] = [$r['tab'], $r['ref']]; }
+    $pk = [];
+    foreach ($spalten as $s) { if ($s['Key'] === 'PRI') { $pk[] = $s['Field']; } }
+    return ['spalten' => $spalten, 'fk' => $fk, 'pk' => $pk];
+}
+
+function ist_auto(array $s): bool { return stripos($s['Extra'], 'auto_increment') !== false; }
+
+function feld_art(array $s, array $fk): string {
+    $typ = strtolower($s['Type']);
+    if ($s['Field'] === 'Bild') { return 'bild'; }
+    if (isset($fk[$s['Field']])) { return 'fk'; }
+    if ($typ === 'tinyint(1)') { return 'janein'; }
+    if ($typ === 'date') { return 'datum'; }
+    if (preg_match('/^(tiny|small|medium|big)?int/', $typ)) { return 'int'; }
+    if (preg_match('/^(decimal|float|double)/', $typ)) { return 'dez'; }
+    if (strpos($typ, 'text') !== false) { return 'text'; }
+    return 'str';
+}
+
+// Auswahlliste für Fremdschlüssel: Nummer plus die ersten Textangaben des verknüpften Datensatzes
+function fk_optionen(PDO $pdo, string $tab, string $ref): array {
+    $opt = [];
+    foreach ($pdo->query("SELECT * FROM `$tab` ORDER BY `$ref` LIMIT 500")->fetchAll() as $z) {
+        $teile = [];
+        foreach ($z as $k => $v) {
+            if ($k !== $ref && $v !== null && $v !== '' && !is_numeric($v) && count($teile) < 2) { $teile[] = $v; }
+        }
+        $opt[(string)$z[$ref]] = $z[$ref] . ($teile ? ' – ' . implode(' ', $teile) : '');
+    }
+    return $opt;
+}
+
+// Ein Eingabefeld ausgeben. $form = id des Formulars (leer = Feld liegt im Formular selbst)
+function feld_ausgeben(array $s, array $info, array $optionen, $wert, string $form = ''): void {
+    $f = $s['Field'];
+    $art = feld_art($s, $info['fk']);
+    $attr = $form !== '' ? ' form="' . h($form) . '"' : '';
+    $pflicht = ($s['Null'] === 'NO' && $s['Default'] === null) ? ' required' : '';
+    $name = ' name="f[' . h($f) . ']"';
+    if ($art === 'bild') {
+        if ($wert) { echo '<img class="produkt" src="' . h($wert) . '" alt="" width="64" height="64"><br>'; }
+        echo '<input' . $attr . ' type="file" name="bild" accept="image/jpeg,image/png,image/webp">';
+        if ($wert) { echo '<label class="klein"><input' . $attr . ' type="checkbox" name="bild_entfernen" value="1"> Bild löschen</label>'; }
+    } elseif ($art === 'fk') {
+        echo '<select' . $attr . $name . $pflicht . '>';
+        if ($s['Null'] === 'YES' || $pflicht === '') { echo '<option value="">–</option>'; }
+        foreach ($optionen[$f] ?? [] as $id => $text) {
+            echo '<option value="' . h($id) . '"' . ((string)$wert === (string)$id ? ' selected' : '') . '>' . h($text) . '</option>';
+        }
+        echo '</select>';
+    } elseif ($art === 'janein') {
+        echo '<select' . $attr . $name . '>';
+        echo '<option value="0"' . ((string)$wert === '1' ? '' : ' selected') . '>Nein</option>';
+        echo '<option value="1"' . ((string)$wert === '1' ? ' selected' : '') . '>Ja</option>';
+        echo '</select>';
+    } elseif ($art === 'text') {
+        echo '<textarea' . $attr . $name . $pflicht . ' rows="3">' . h($wert) . '</textarea>';
+    } else {
+        $typ = ['datum' => 'date', 'int' => 'number', 'dez' => 'number', 'str' => 'text'][$art];
+        $extra = '';
+        if ($art === 'dez') { $extra = ' step="0.01"'; }
+        if ($art === 'int') { $extra = ' step="1"'; }
+        if ($art === 'str' && preg_match('/\((\d+)\)/', $s['Type'], $m)) { $extra = ' maxlength="' . (int)$m[1] . '"'; }
+        echo '<input' . $attr . $name . ' type="' . $typ . '"' . $extra . $pflicht . ' value="' . h($wert) . '">';
+    }
+}
+
+// Zeigt einen Wert in der Tabelle an
+function wert_anzeigen(array $s, array $info, $wert): string {
+    $art = feld_art($s, $info['fk']);
+    if ($art === 'bild') {
+        return $wert ? '<img class="produkt" src="' . h($wert) . '" alt="" width="64" height="64" loading="lazy">' : '';
+    }
+    if ($art === 'janein') { return $wert === null ? '' : ((string)$wert === '1' ? 'Ja' : 'Nein'); }
+    return h($wert);
+}
+
+// Liest die Formularwerte; leere Felder werden zu NULL, wenn die Spalte NULL erlaubt
+function werte_lesen(array $info, array $post, ?string $altBild, ?string &$meldung): array {
+    $werte = [];
+    foreach ($info['spalten'] as $s) {
+        $f = $s['Field'];
+        if (ist_auto($s)) { continue; }
+        $art = feld_art($s, $info['fk']);
+        if ($art === 'bild') {
+            $bild = $altBild;
+            $neu = bild_speichern($_FILES['bild'] ?? [], $meldung);
+            if ($neu !== null) { $bild = $neu; } elseif (!empty($post['bild_entfernen'])) { $bild = null; }
+            $werte[$f] = $bild;
+            continue;
+        }
+        if (!isset($post['f'][$f])) { continue; }
+        $v = trim((string)$post['f'][$f]);
+        if ($v === '') {
+            if ($s['Null'] === 'YES') { $v = null; }
+            elseif ($art !== 'str' && $art !== 'text') { continue; }   // Zahl/Datum leer: Standardwert der Datenbank
+        }
+        $werte[$f] = $v;
+    }
+    return $werte;
+}
+
+function pk_lesen(array $info, array $quelle): array {
+    $pk = [];
+    foreach ($info['pk'] as $col) { $pk[$col] = (string)($quelle['pk'][$col] ?? ''); }
+    return $pk;
+}
+function pk_where(array $pk): string {
+    return implode(' AND ', array_map(fn($c) => "`$c` = ?", array_keys($pk)));
+}
+
 $kategorien = ['Lunchbox', 'Trinkflasche', 'Besteckhuelle', 'Tasche'];
 
-// 1. Produkte hinzufügen, ändern, löschen (nur per POST)
+// Tabellen der Datenbank (Sicherungstabellen zz_* werden nicht angezeigt)
+$tabellen = array_values(array_filter(
+    $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN),
+    fn($t) => strpos($t, 'zz_') !== 0
+));
+
+// 1. Hinzufügen, ändern, löschen (nur per POST)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aktion = $_POST['aktion'] ?? '';
     $meldung = null;
-    if ($aktion === 'neu') {
-        $bild = bild_speichern($_FILES['bild'] ?? [], $meldung);
-        $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                       $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
-    } elseif ($aktion === 'aendern') {
-        $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
-        $st->execute([$_POST['id']]);
-        $alt = $st->fetchColumn() ?: null;
-        $bild = $alt;
-        $neu = bild_speichern($_FILES['bild'] ?? [], $meldung);
-        if ($neu !== null) {                       // Bild ersetzen
-            $bild = $neu;
-        } elseif (!empty($_POST['bild_entfernen'])) {   // Bild löschen
-            $bild = null;
+    $ziel = 'index.php?ansicht=produkte';
+    try {
+        if ($aktion === 'neu') {
+            $bild = bild_speichern($_FILES['bild'] ?? [], $meldung);
+            $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
+        } elseif ($aktion === 'aendern') {
+            $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
+            $st->execute([$_POST['id']]);
+            $alt = $st->fetchColumn() ?: null;
+            $bild = $alt;
+            $neu = bild_speichern($_FILES['bild'] ?? [], $meldung);
+            if ($neu !== null) {                       // Bild ersetzen
+                $bild = $neu;
+            } elseif (!empty($_POST['bild_entfernen'])) {   // Bild löschen
+                $bild = null;
+            }
+            $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
+                                  Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
+                ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
+            if ($bild !== $alt) { bild_loeschen($alt); }   // altes Bild erst nach erfolgreichem UPDATE entfernen
+        } elseif ($aktion === 'loeschen') {
+            $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
+            $st->execute([$_POST['id']]);
+            $alt = $st->fetchColumn() ?: null;
+            $pdo->prepare('DELETE FROM Produkt WHERE ProduktID = ?')->execute([$_POST['id']]);
+            bild_loeschen($alt);
+        } elseif (in_array($aktion, ['t_neu', 't_aendern', 't_loeschen'], true)) {
+            $name = $_POST['tabelle'] ?? '';
+            if (!in_array($name, $tabellen, true) || $name === 'Produkt') { throw new RuntimeException('Unbekannte Tabelle'); }
+            $ziel = 'index.php?ansicht=tabelle&tabelle=' . urlencode($name);
+            $info = tabelle_info($pdo, $name);
+            $hatBild = in_array('Bild', array_column($info['spalten'], 'Field'), true);
+            $pk = pk_lesen($info, $_POST);
+            $alt = null;
+            if ($aktion !== 't_neu' && $pk) {
+                if ($hatBild) {
+                    $st = $pdo->prepare("SELECT Bild FROM `$name` WHERE " . pk_where($pk));
+                    $st->execute(array_values($pk));
+                    $alt = $st->fetchColumn() ?: null;
+                }
+            }
+            if ($aktion === 't_loeschen') {
+                if (!$pk) { throw new RuntimeException('Kein Primärschlüssel'); }
+                $pdo->prepare("DELETE FROM `$name` WHERE " . pk_where($pk))->execute(array_values($pk));
+                bild_loeschen($alt);
+            } else {
+                $werte = werte_lesen($info, $_POST, $alt, $meldung);
+                if ($aktion === 't_neu') {
+                    $cols = array_keys($werte);
+                    $sql = $cols
+                        ? "INSERT INTO `$name` (`" . implode('`, `', $cols) . '`) VALUES (' . implode(', ', array_fill(0, count($cols), '?')) . ')'
+                        : "INSERT INTO `$name` () VALUES ()";
+                    $pdo->prepare($sql)->execute(array_values($werte));
+                } else {
+                    if (!$pk || !$werte) { throw new RuntimeException('Nichts zu ändern'); }
+                    $set = implode(', ', array_map(fn($c) => "`$c` = ?", array_keys($werte)));
+                    $pdo->prepare("UPDATE `$name` SET $set WHERE " . pk_where($pk))
+                        ->execute(array_merge(array_values($werte), array_values($pk)));
+                    if (array_key_exists('Bild', $werte) && $werte['Bild'] !== $alt) { bild_loeschen($alt); }
+                }
+            }
         }
-        $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
-                              Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
-            ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                       $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
-        if ($bild !== $alt) { bild_loeschen($alt); }   // altes Bild erst nach erfolgreichem UPDATE entfernen
-    } elseif ($aktion === 'loeschen') {
-        $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
-        $st->execute([$_POST['id']]);
-        $alt = $st->fetchColumn() ?: null;
-        $pdo->prepare('DELETE FROM Produkt WHERE ProduktID = ?')->execute([$_POST['id']]);
-        bild_loeschen($alt);
+        if ($meldung) { $meldung .= ' Alle anderen Angaben wurden gespeichert.'; }
+    } catch (PDOException $e) {
+        $meldung = db_fehler($e);
+    } catch (RuntimeException $e) {
+        $meldung = 'Die Aktion konnte nicht ausgeführt werden.';
     }
-    header('Location: index.php?ansicht=produkte' . ($meldung ? '&meldung=' . urlencode($meldung) : ''));
+    header('Location: ' . $ziel . ($meldung ? '&meldung=' . urlencode($meldung) : ''));
     exit;
 }
 
 // 2. Welche Ansicht?
 $ansicht = $_GET['ansicht'] ?? 'produkte';
-$tabellen = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 $zeilen = [];
 $edit = null;
+$tinfo = null;
+$foptionen = [];
+$tedit = null;
 $fehler = '';
 $hinweis = $_GET['meldung'] ?? '';
 
 try {
     if ($ansicht === 'tabelle') {
         $name = $_GET['tabelle'] ?? '';
-        if (!in_array($name, $tabellen, true)) {          // nur bekannte Tabellen erlaubt
+        if (!in_array($name, $tabellen, true) || $name === 'Produkt') {   // nur bekannte Tabellen; Produkt hat eine eigene Seite
             $ansicht = 'produkte';
         } else {
-            $zeilen = $pdo->query("SELECT * FROM `$name` LIMIT 200")->fetchAll();
+            $tinfo = tabelle_info($pdo, $name);
+            $ordnung = $tinfo['pk'] ? ' ORDER BY `' . implode('`, `', $tinfo['pk']) . '`' : '';
+            $zeilen = $pdo->query("SELECT * FROM `$name`$ordnung LIMIT 200")->fetchAll();
+            foreach ($tinfo['spalten'] as $sp) {
+                if (isset($tinfo['fk'][$sp['Field']])) {
+                    [$ft, $fr] = $tinfo['fk'][$sp['Field']];
+                    $foptionen[$sp['Field']] = fk_optionen($pdo, $ft, $fr);
+                }
+            }
+            if (isset($_GET['pk']) && is_array($_GET['pk'])) {       // Zeile, die gerade bearbeitet wird
+                $gesucht = pk_lesen($tinfo, $_GET);
+                foreach ($zeilen as $z) {
+                    $gleich = true;
+                    foreach ($gesucht as $c => $v) { if ((string)$z[$c] !== $v) { $gleich = false; } }
+                    if ($gleich && $gesucht) { $tedit = $z; break; }
+                }
+            }
         }
     }
     if ($ansicht === 'bestelluebersicht') {                    // JOIN über drei Tabellen (Bestellung, Kunde, Produktset)
@@ -191,7 +388,7 @@ function tabelle_ausgeben(array $zeilen) {
     <main>
 
     <?php if ($fehler): ?><p class="fehler"><?= h($fehler) ?></p><?php endif; ?>
-    <?php if ($hinweis): ?><p class="fehler"><?= h($hinweis) ?> Das Produkt wurde ohne neues Bild gespeichert.</p><?php endif; ?>
+    <?php if ($hinweis): ?><p class="fehler"><?= h($hinweis) ?></p><?php endif; ?>
 
     <?php if ($ansicht === 'produkte'): ?>
         <h2>Produkte</h2>
@@ -283,8 +480,91 @@ function tabelle_ausgeben(array $zeilen) {
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
-        <h2>Tabelle <?= h($_GET['tabelle'] ?? '') ?></h2>
-        <?php tabelle_ausgeben($zeilen); ?>
+        <?php
+        $tname = $_GET['tabelle'];
+        $eingabe = array_filter($tinfo['spalten'], fn($sp) => !ist_auto($sp));
+        ?>
+        <h2>Tabelle <?= h($tname) ?></h2>
+
+        <details class="neu">
+            <summary>Neuen Eintrag hinzufügen</summary>
+            <form method="post" enctype="multipart/form-data">
+                <input type="hidden" name="aktion" value="t_neu">
+                <input type="hidden" name="tabelle" value="<?= h($tname) ?>">
+                <?php foreach ($eingabe as $sp): ?>
+                    <p><label><?= h($sp['Field']) ?>
+                        <?php feld_ausgeben($sp, $tinfo, $foptionen, $sp['Default']); ?>
+                    </label></p>
+                <?php endforeach; ?>
+                <button>Hinzufügen</button>
+            </form>
+        </details>
+
+        <?php if ($tedit): ?>
+        <form id="edit" method="post" enctype="multipart/form-data">
+            <input type="hidden" name="aktion" value="t_aendern">
+            <input type="hidden" name="tabelle" value="<?= h($tname) ?>">
+            <?php foreach (pk_lesen($tinfo, ['pk' => array_intersect_key($tedit, array_flip($tinfo['pk']))]) as $c => $v): ?>
+                <input type="hidden" name="pk[<?= h($c) ?>]" value="<?= h($v) ?>">
+            <?php endforeach; ?>
+        </form>
+        <?php endif; ?>
+
+        <?php if (!$zeilen): ?>
+            <p>Keine Datensätze.</p>
+        <?php else: ?>
+        <table>
+            <thead><tr>
+                <?php foreach ($tinfo['spalten'] as $sp): ?><th><?= h($sp['Field']) ?></th><?php endforeach; ?>
+                <th>Aktionen</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($zeilen as $z): ?>
+                <?php
+                $pkw = [];
+                foreach ($tinfo['pk'] as $c) { $pkw[$c] = $z[$c]; }
+                $istEdit = $tedit !== null && array_intersect_key($tedit, $pkw) == $pkw;
+                ?>
+                <?php if ($istEdit): ?>
+                <tr class="bearbeiten">
+                    <?php foreach ($tinfo['spalten'] as $sp): ?>
+                        <td>
+                        <?php if (ist_auto($sp)): ?>
+                            <?= h($z[$sp['Field']]) ?>
+                        <?php else: ?>
+                            <?php feld_ausgeben($sp, $tinfo, $foptionen, $z[$sp['Field']], 'edit'); ?>
+                        <?php endif; ?>
+                        </td>
+                    <?php endforeach; ?>
+                    <td>
+                        <button form="edit">Speichern</button>
+                        <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($tname) ?>">Abbrechen</a>
+                    </td>
+                </tr>
+                <?php else: ?>
+                <tr>
+                    <?php foreach ($tinfo['spalten'] as $sp): ?>
+                        <td><?= wert_anzeigen($sp, $tinfo, $z[$sp['Field']]) ?></td>
+                    <?php endforeach; ?>
+                    <td>
+                        <?php if ($pkw): ?>
+                        <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($tname) ?>&amp;<?= h(http_build_query(['pk' => $pkw])) ?>">Bearbeiten</a>
+                        <form class="inline" method="post" data-bestaetigen="Eintrag wirklich löschen?">
+                            <input type="hidden" name="aktion" value="t_loeschen">
+                            <input type="hidden" name="tabelle" value="<?= h($tname) ?>">
+                            <?php foreach ($pkw as $c => $v): ?>
+                                <input type="hidden" name="pk[<?= h($c) ?>]" value="<?= h($v) ?>">
+                            <?php endforeach; ?>
+                            <button>Löschen</button>
+                        </form>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php endif; ?>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
     <?php endif; ?>
     </main>
     <footer class="fuss">OTW – On The Way · Lunch with a view</footer>

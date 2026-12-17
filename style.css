@@ -37,7 +37,7 @@ button:hover { background: var(--gruen-dunkel); }
 details.neu { margin-bottom: 1rem; padding: .6rem 1.25rem; background: #fff; border: 1px solid var(--linie); border-top: 4px solid var(--gruen); border-radius: 6px; }
 details.neu summary { cursor: pointer; font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.2rem; }
 tr.bearbeiten td { background: #fffbe6; }
-td input, td select { width: 100%; min-width: 5rem; }
+td input, td select, td textarea { width: 100%; min-width: 5rem; box-sizing: border-box; }
 fieldset { margin-top: 2rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--linie); border-top: 4px solid var(--gruen); border-radius: 6px; }
 legend { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.2rem; padding: 0 .4rem; }
 label { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem; align-items: center; max-width: 36rem; }
@@ -53,3 +53,4 @@ input:focus, select:focus { outline: 2px solid var(--gruen); border-color: var(-
 
 label.klein { display: block; font-size: .85rem; margin-top: .25rem; }
 label.klein input { width: auto; min-width: 0; }
+textarea { padding: .35rem .5rem; border: 1px solid var(--linie); border-radius: 6px; font: inherit; }
