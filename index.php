@@ -107,18 +107,23 @@ function tabelle_ausgeben(array $zeilen) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OTW</title>
+    <title>OTW – Take OTW further</title>
+    <link rel="icon" type="image/png" href="img/favicon.png">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <h1>OTW</h1>
-    <nav>
-        <a href="?ansicht=produkte">Produkte</a>
-        <a href="?ansicht=bestellungen">Bestellungen (JOIN)</a>
+    <header class="kopf">
+        <a href="index.php" class="logo"><img src="img/logo.png" alt="OTW"></a>
+        <p class="slogan">Take OTW further.</p>
+    </header>
+    <nav class="menue">
+        <a href="?ansicht=produkte"<?= $ansicht === 'produkte' ? ' class="aktiv"' : '' ?>>Produkte</a>
+        <a href="?ansicht=bestellungen"<?= $ansicht === 'bestellungen' ? ' class="aktiv"' : '' ?>>Bestellungen</a>
         <?php foreach ($tabellen as $t): ?>
-            <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"><?= h($t) ?></a>
+            <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"<?= ($ansicht === 'tabelle' && ($_GET['tabelle'] ?? '') === $t) ? ' class="aktiv"' : '' ?>><?= h($t) ?></a>
         <?php endforeach; ?>
     </nav>
+    <main>
 
     <?php if ($fehler): ?><p class="fehler"><?= h($fehler) ?></p><?php endif; ?>
 
@@ -181,6 +186,8 @@ function tabelle_ausgeben(array $zeilen) {
         <h2>Tabelle <?= h($_GET['tabelle'] ?? '') ?></h2>
         <?php tabelle_ausgeben($zeilen); ?>
     <?php endif; ?>
+    </main>
+    <footer class="fuss">OTW – On The Way · Lunch with a view</footer>
     <script src="script.js"></script>
 </body>
 </html>

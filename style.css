@@ -1,9 +1,48 @@
-body { font-family: sans-serif; max-width: 1000px; margin: 1.5rem auto; padding: 0 1rem; }
-nav a { margin-right: 1rem; }
-table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-th, td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; }
-th { background: #eee; }
-img.produkt { height: 40px; }
+/* OTW – Farben aus dem Konzept: warmes Weiss, Schwarz, Olivgrün */
+:root {
+    --hintergrund: #f8f4f1;
+    --text: #1e1e1e;
+    --gruen: #99af63;
+    --gruen-dunkel: #5e6f2f;
+    --gruen-hell: #eef2e3;
+    --linie: #d9d4cd;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--hintergrund);
+    color: var(--text);
+    font-family: "Segoe UI", Arial, sans-serif;
+    line-height: 1.5;
+}
+.kopf, .menue, main, .fuss { max-width: 1100px; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+.kopf { display: flex; align-items: center; justify-content: space-between; padding-top: 1.5rem; padding-bottom: 1rem; }
+.logo img { height: 44px; display: block; }
+.slogan { margin: 0; font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.3rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gruen-dunkel); }
+.menue { display: flex; flex-wrap: wrap; gap: .4rem; padding-bottom: 1rem; border-bottom: 2px solid var(--gruen); }
+.menue a { padding: .3rem .8rem; border-radius: 999px; color: var(--text); text-decoration: none; border: 1px solid var(--linie); background: #fff; font-size: .92rem; }
+.menue a:hover { border-color: var(--gruen); }
+.menue a.aktiv { background: var(--text); border-color: var(--text); color: #fff; }
+main { padding-top: 1.5rem; padding-bottom: 2rem; }
+h2 { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.8rem; margin: 0 0 .5rem; }
+table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid var(--linie); }
+th, td { padding: .5rem .7rem; text-align: left; border-bottom: 1px solid var(--linie); vertical-align: middle; }
+th { background: var(--gruen); color: var(--text); font-weight: 600; }
+tbody tr:nth-child(even) { background: var(--gruen-hell); }
+img.produkt { height: 48px; width: 48px; object-fit: cover; border-radius: 6px; }
 form.inline { display: inline; }
-fieldset { margin-top: 1.5rem; }
+a { color: var(--gruen-dunkel); }
+button { background: var(--text); color: #fff; border: 0; padding: .35rem .8rem; border-radius: 6px; cursor: pointer; font: inherit; }
+button:hover { background: var(--gruen-dunkel); }
+fieldset { margin-top: 2rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--linie); border-top: 4px solid var(--gruen); border-radius: 6px; }
+legend { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.2rem; padding: 0 .4rem; }
+label { display: grid; grid-template-columns: 9rem 1fr; gap: .5rem; align-items: center; max-width: 36rem; }
+input, select { padding: .35rem .5rem; border: 1px solid var(--linie); border-radius: 6px; font: inherit; }
+input:focus, select:focus { outline: 2px solid var(--gruen); border-color: var(--gruen); }
 .fehler { color: #b00020; }
+.fuss { padding-top: 1rem; padding-bottom: 2rem; color: var(--gruen-dunkel); font-size: .85rem; border-top: 1px solid var(--linie); }
+@media (max-width: 700px) {
+    .kopf { flex-direction: column; align-items: flex-start; gap: .4rem; }
+    label { grid-template-columns: 1fr; }
+    table { font-size: .85rem; }
+}
