@@ -26,25 +26,82 @@ try {
 
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 
+// Produktbilder: werden verkleinert (max. 800 px) und als WebP gespeichert -> schnelle Seite
+const BILD_ORDNER = 'img/produkte/';
+const BILD_MAX_BYTES = 8 * 1024 * 1024;
+
+// Speichert ein hochgeladenes Bild. Gibt den Pfad zurück, null (kein Bild) oder setzt $meldung bei Fehlern.
+function bild_speichern(array $datei, ?string &$meldung): ?string {
+    $code = $datei['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($code === UPLOAD_ERR_NO_FILE) { return null; }
+    if ($code !== UPLOAD_ERR_OK) { $meldung = 'Das Bild konnte nicht hochgeladen werden.'; return null; }
+    if ($datei['size'] > BILD_MAX_BYTES) { $meldung = 'Das Bild ist zu gross (max. 8 MB).'; return null; }
+    $info = @getimagesize($datei['tmp_name']);
+    $lader = [IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng', IMAGETYPE_WEBP => 'imagecreatefromwebp'];
+    if (!$info || !isset($lader[$info[2]]) || !function_exists($lader[$info[2]])) {
+        $meldung = 'Nur JPG-, PNG- oder WebP-Bilder sind erlaubt.';
+        return null;
+    }
+    $quelle = $lader[$info[2]]($datei['tmp_name']);
+    if (!$quelle) { $meldung = 'Das Bild konnte nicht gelesen werden.'; return null; }
+    $faktor = min(1, 800 / max($info[0], $info[1]));
+    $breite = max(1, (int)round($info[0] * $faktor));
+    $hoehe  = max(1, (int)round($info[1] * $faktor));
+    $ziel = imagecreatetruecolor($breite, $hoehe);
+    imagefill($ziel, 0, 0, imagecolorallocate($ziel, 255, 255, 255));   // Transparenz -> weiss
+    imagecopyresampled($ziel, $quelle, 0, 0, 0, 0, $breite, $hoehe, $info[0], $info[1]);
+    if (!is_dir(__DIR__ . '/' . BILD_ORDNER)) { @mkdir(__DIR__ . '/' . BILD_ORDNER, 0755, true); }
+    $endung = function_exists('imagewebp') ? 'webp' : 'jpg';
+    $pfad = BILD_ORDNER . 'upload-' . bin2hex(random_bytes(6)) . '.' . $endung;   // neuer Name -> kein Cache-Problem
+    $ok = $endung === 'webp' ? imagewebp($ziel, __DIR__ . '/' . $pfad, 80) : imagejpeg($ziel, __DIR__ . '/' . $pfad, 82);
+    if (!$ok) { $meldung = 'Das Bild konnte nicht gespeichert werden.'; return null; }
+    return $pfad;
+}
+
+// Löscht eine Bilddatei, aber nur innerhalb von img/produkte/
+function bild_loeschen(?string $pfad): void {
+    if ($pfad && strpos($pfad, BILD_ORDNER) === 0 && strpos($pfad, '..') === false) {
+        $datei = __DIR__ . '/' . $pfad;
+        if (is_file($datei)) { @unlink($datei); }
+    }
+}
+
 $kategorien = ['Lunchbox', 'Trinkflasche', 'Besteckhuelle', 'Tasche'];
 
 // 1. Produkte hinzufügen, ändern, löschen (nur per POST)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aktion = $_POST['aktion'] ?? '';
+    $meldung = null;
     if ($aktion === 'neu') {
+        $bild = bild_speichern($_FILES['bild'] ?? [], $meldung);
         $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$_POST['bild'], $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+            ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
                        $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
     } elseif ($aktion === 'aendern') {
+        $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
+        $st->execute([$_POST['id']]);
+        $alt = $st->fetchColumn() ?: null;
+        $bild = $alt;
+        $neu = bild_speichern($_FILES['bild'] ?? [], $meldung);
+        if ($neu !== null) {                       // Bild ersetzen
+            $bild = $neu;
+        } elseif (!empty($_POST['bild_entfernen'])) {   // Bild löschen
+            $bild = null;
+        }
         $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
                               Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
-            ->execute([$_POST['bild'], $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
+            ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
                        $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
+        if ($bild !== $alt) { bild_loeschen($alt); }   // altes Bild erst nach erfolgreichem UPDATE entfernen
     } elseif ($aktion === 'loeschen') {
+        $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
+        $st->execute([$_POST['id']]);
+        $alt = $st->fetchColumn() ?: null;
         $pdo->prepare('DELETE FROM Produkt WHERE ProduktID = ?')->execute([$_POST['id']]);
+        bild_loeschen($alt);
     }
-    header('Location: index.php?ansicht=produkte');
+    header('Location: index.php?ansicht=produkte' . ($meldung ? '&meldung=' . urlencode($meldung) : ''));
     exit;
 }
 
@@ -54,6 +111,7 @@ $tabellen = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
 $zeilen = [];
 $edit = null;
 $fehler = '';
+$hinweis = $_GET['meldung'] ?? '';
 
 try {
     if ($ansicht === 'tabelle') {
@@ -64,7 +122,7 @@ try {
             $zeilen = $pdo->query("SELECT * FROM `$name` LIMIT 200")->fetchAll();
         }
     }
-    if ($ansicht === 'bestellungen') {                    // JOIN über drei Tabellen (Bestellung, Kunde, Produktset)
+    if ($ansicht === 'bestelluebersicht') {                    // JOIN über drei Tabellen (Bestellung, Kunde, Produktset)
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
@@ -119,7 +177,7 @@ function tabelle_ausgeben(array $zeilen) {
     </header>
     <nav class="menue">
         <a href="?ansicht=produkte"<?= $ansicht === 'produkte' ? ' class="aktiv"' : '' ?>>Produkte</a>
-        <a href="?ansicht=bestellungen"<?= $ansicht === 'bestellungen' ? ' class="aktiv"' : '' ?>>Bestellungen</a>
+        <a href="?ansicht=bestelluebersicht"<?= $ansicht === 'bestelluebersicht' ? ' class="aktiv"' : '' ?>>Bestellübersicht</a>
         <?php foreach ($tabellen as $t): ?>
             <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"<?= ($ansicht === 'tabelle' && ($_GET['tabelle'] ?? '') === $t) ? ' class="aktiv"' : '' ?>><?= h($t) ?></a>
         <?php endforeach; ?>
@@ -127,15 +185,16 @@ function tabelle_ausgeben(array $zeilen) {
     <main>
 
     <?php if ($fehler): ?><p class="fehler"><?= h($fehler) ?></p><?php endif; ?>
+    <?php if ($hinweis): ?><p class="fehler"><?= h($hinweis) ?> Das Produkt wurde ohne neues Bild gespeichert.</p><?php endif; ?>
 
     <?php if ($ansicht === 'produkte'): ?>
         <h2>Produkte</h2>
 
         <details class="neu">
             <summary>Neues Produkt hinzufügen</summary>
-            <form method="post">
+            <form method="post" enctype="multipart/form-data">
                 <input type="hidden" name="aktion" value="neu">
-                <p><label>Bild (Pfad) <input name="bild" placeholder="img/produkt.jpg"></label></p>
+                <p><label>Bild (JPG, PNG, WebP) <input type="file" name="bild" accept="image/jpeg,image/png,image/webp"></label></p>
                 <p><label>Artikelnummer <input name="artikelnummer" required maxlength="20"></label></p>
                 <p><label>Produktname <input name="produktname" required maxlength="100"></label></p>
                 <p><label>Kategorie
@@ -154,7 +213,7 @@ function tabelle_ausgeben(array $zeilen) {
 
         <?php if ($edit): ?>
         <!-- Formular zum Ändern; die Felder in der Tabellenzeile gehören über form="edit" dazu -->
-        <form id="edit" method="post">
+        <form id="edit" method="post" enctype="multipart/form-data">
             <input type="hidden" name="aktion" value="aendern">
             <input type="hidden" name="id" value="<?= (int)$edit['ProduktID'] ?>">
         </form>
@@ -166,7 +225,11 @@ function tabelle_ausgeben(array $zeilen) {
             <?php foreach ($zeilen as $p): ?>
                 <?php if ($edit && (int)$edit['ProduktID'] === (int)$p['ProduktID']): ?>
                 <tr class="bearbeiten">
-                    <td><input form="edit" name="bild" value="<?= h($edit['Bild']) ?>"></td>
+                    <td>
+                        <?php if (!empty($edit['Bild'])): ?><img class="produkt" src="<?= h($edit['Bild']) ?>" alt="" width="64" height="64"><br><?php endif; ?>
+                        <input form="edit" type="file" name="bild" accept="image/jpeg,image/png,image/webp">
+                        <?php if (!empty($edit['Bild'])): ?><label class="klein"><input form="edit" type="checkbox" name="bild_entfernen" value="1"> Bild löschen</label><?php endif; ?>
+                    </td>
                     <td><input form="edit" name="artikelnummer" required maxlength="20" value="<?= h($edit['Artikelnummer']) ?>"></td>
                     <td><input form="edit" name="produktname" required maxlength="100" value="<?= h($edit['Produktname']) ?>"></td>
                     <td>
@@ -187,7 +250,7 @@ function tabelle_ausgeben(array $zeilen) {
                 </tr>
                 <?php else: ?>
                 <tr>
-                    <td><?php if (!empty($p['Bild'])): ?><img class="produkt" src="<?= h($p['Bild']) ?>" alt="<?= h($p['Produktname']) ?>"><?php endif; ?></td>
+                    <td><?php if (!empty($p['Bild'])): ?><img class="produkt" src="<?= h($p['Bild']) ?>" alt="<?= h($p['Produktname']) ?>" width="64" height="64" loading="lazy"><?php endif; ?></td>
                     <td><?= h($p['Artikelnummer']) ?></td>
                     <td><?= h($p['Produktname']) ?></td>
                     <td><?= h($p['Kategorie']) ?></td>
@@ -209,8 +272,8 @@ function tabelle_ausgeben(array $zeilen) {
             </tbody>
         </table>
 
-    <?php elseif ($ansicht === 'bestellungen'): ?>
-        <h2>Bestellungen mit Kunde und Set</h2>
+    <?php elseif ($ansicht === 'bestelluebersicht'): ?>
+        <h2>Bestellübersicht (Bestellung + Kunde + Set)</h2>
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
