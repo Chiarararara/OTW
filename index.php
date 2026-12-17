@@ -64,13 +64,14 @@ try {
             $zeilen = $pdo->query("SELECT * FROM `$name` LIMIT 200")->fetchAll();
         }
     }
-    if ($ansicht === 'bestellungen') {                    // JOIN über drei Tabellen
+    if ($ansicht === 'bestellungen') {                    // JOIN über drei Tabellen (Bestellung, Kunde, Produktset)
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
-                    CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde, c.Name AS Challenge
+                    CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
+                    s.Version AS SetVersion, s.Setpreis AS Preis
                FROM Bestellung b
                JOIN Kunde k ON k.KundenID = b.KundenID
-               LEFT JOIN Challenge c ON c.ChallengeID = k.ChallengeID
+               LEFT JOIN Produktset s ON s.BestellID = b.BestellID
               ORDER BY b.Bestelldatum DESC, b.BestellID DESC
               LIMIT 200"
         )->fetchAll();
@@ -179,7 +180,7 @@ function tabelle_ausgeben(array $zeilen) {
         </fieldset>
 
     <?php elseif ($ansicht === 'bestellungen'): ?>
-        <h2>Bestellungen mit Kunde und Challenge</h2>
+        <h2>Bestellungen mit Kunde und Set</h2>
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
