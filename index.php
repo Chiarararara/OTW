@@ -377,7 +377,7 @@ function tabelle_ausgeben(array $zeilen) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>OTW – Take OTW further</title>
     <link rel="icon" type="image/png" href="img/favicon.png">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
 </head>
 <body>
     <header class="kopf">
@@ -403,7 +403,7 @@ function tabelle_ausgeben(array $zeilen) {
     <?php if ($hinweis): ?><p class="fehler"><?= h($hinweis) ?></p><?php endif; ?>
 
     <?php if ($ansicht === 'produkte'): ?>
-        <h2>Produkte verwalten</h2>
+        <h1>Produkte verwalten</h1>
 
         <details class="neu">
             <summary>Neues Produkt hinzufügen</summary>
@@ -491,7 +491,7 @@ function tabelle_ausgeben(array $zeilen) {
         </table>
 
     <?php elseif ($ansicht === 'bestelluebersicht'): ?>
-        <h2>Bestellübersicht (Bestellung + Kunde + Positionen + Produkt)</h2>
+        <h1>Bestellübersicht (Bestellung + Kunde + Positionen + Produkt)</h1>
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
@@ -499,7 +499,7 @@ function tabelle_ausgeben(array $zeilen) {
         $tname = $_GET['tabelle'];
         $eingabe = array_filter($tinfo['spalten'], fn($sp) => !ist_auto($sp));
         ?>
-        <h2>Tabelle <?= h($tname) ?></h2>
+        <h1>Tabelle <?= h($tname) ?></h1>
 
         <details class="neu">
             <summary>Neuen Eintrag hinzufügen</summary>
@@ -584,6 +584,6 @@ function tabelle_ausgeben(array $zeilen) {
     <?php endif; ?>
     </main>
     <footer class="fuss">OTW – On The Way · Lunch with a view</footer>
-    <script src="script.js"></script>
+    <script src="script.js?v=<?= filemtime(__DIR__ . '/script.js') ?>"></script>
 </body>
 </html>

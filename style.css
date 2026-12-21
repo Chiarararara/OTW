@@ -24,7 +24,7 @@ body {
 .menue a:hover { border-color: var(--gruen); }
 .menue a.aktiv { background: var(--text); border-color: var(--text); color: #fff; }
 main { padding-top: 1.5rem; padding-bottom: 2rem; }
-h2 { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.8rem; margin: 0 0 .5rem; }
+h1, h2 { font-family: "Bahnschrift Condensed", "Arial Narrow", sans-serif; font-size: 1.8rem; margin: 0 0 .5rem; }
 table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid var(--linie); }
 th, td { padding: .5rem .7rem; text-align: left; border-bottom: 1px solid var(--linie); vertical-align: middle; }
 th { background: var(--gruen); color: var(--text); font-weight: 600; }
