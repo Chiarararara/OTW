@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // 2. Welche Ansicht?
-$ansicht = $_GET['ansicht'] ?? 'start';
+$ansicht = $_GET['ansicht'] ?? 'produkte';
 $zeilen = [];
 $edit = null;
 $tinfo = null;
@@ -331,40 +331,6 @@ try {
               ORDER BY b.Bestelldatum DESC, b.BestellID DESC
               LIMIT 200"
         )->fetchAll();
-    }
-    if ($ansicht === 'start') {
-        $extra['kategorien'] = $pdo->query('SELECT Kategorie, COUNT(*) AS n FROM Produkt GROUP BY Kategorie ORDER BY Kategorie')->fetchAll();
-        $extra['sets'] = (int)$pdo->query("SELECT COUNT(*) FROM Produktset WHERE Setstatus = 'verfügbar'")->fetchColumn();
-    }
-    if ($ansicht === 'shop') {
-        $kat = $_GET['kategorie'] ?? '';
-        if (!in_array($kat, $kategorien, true)) { $kat = ''; }
-        $st = $pdo->prepare('SELECT * FROM Produkt' . ($kat !== '' ? ' WHERE Kategorie = ?' : '') . ' ORDER BY Material, Farbe');
-        $st->execute($kat !== '' ? [$kat] : []);
-        $zeilen = $st->fetchAll();
-    }
-    if ($ansicht === 'sets') {          // JOIN: Produktset, Produktset_Produkt, Produkt
-        $zeilen = $pdo->query(
-            "SELECT s.SetID, s.Version, s.Setpreis, s.Setstatus, s.Bild,
-                    GROUP_CONCAT(p.Produktname ORDER BY p.Produktname SEPARATOR ', ') AS Inhalt
-               FROM Produktset s
-               LEFT JOIN Produktset_Produkt sp ON sp.SetID = s.SetID
-               LEFT JOIN Produkt p ON p.ProduktID = sp.ProduktID
-              GROUP BY s.SetID, s.Version, s.Setpreis, s.Setstatus, s.Bild
-              ORDER BY s.Setpreis, s.SetID"
-        )->fetchAll();
-    }
-    if ($ansicht === 'challenge') {
-        $extra['challenge'] = $pdo->query('SELECT * FROM Challenge ORDER BY ChallengeID LIMIT 1')->fetch() ?: null;
-        if ($extra['challenge']) {
-            $cid = $extra['challenge']['ChallengeID'];
-            $st = $pdo->prepare('SELECT COUNT(*) FROM Kunde WHERE ChallengeID = ?');
-            $st->execute([$cid]);
-            $extra['teilnehmer'] = (int)$st->fetchColumn();
-            $st = $pdo->prepare('SELECT * FROM SocialMediaBeitrag WHERE ChallengeID = ? ORDER BY Veroeffentlicht_am DESC');
-            $st->execute([$cid]);
-            $extra['beitraege'] = $st->fetchAll();
-        }
     }
     if ($ansicht === 'produkte') {
         $zeilen = $pdo->query('SELECT * FROM Produkt ORDER BY Produktname')->fetchAll();
@@ -413,12 +379,6 @@ function tabelle_ausgeben(array $zeilen) {
         <a href="index.php" class="logo"><img src="img/logo.png" alt="OTW"></a>
         <p class="slogan">Take OTW further.</p>
     </header>
-    <nav class="menue">
-        <a href="?ansicht=start"<?= $ansicht === 'start' ? ' class="aktiv"' : '' ?>>Start</a>
-        <a href="?ansicht=shop"<?= $ansicht === 'shop' ? ' class="aktiv"' : '' ?>>Shop</a>
-        <a href="?ansicht=sets"<?= $ansicht === 'sets' ? ' class="aktiv"' : '' ?>>Sets</a>
-        <a href="?ansicht=challenge"<?= $ansicht === 'challenge' ? ' class="aktiv"' : '' ?>>Challenge</a>
-    </nav>
     <nav class="menue verwaltung">
         <span>Verwaltung:</span>
         <a href="?ansicht=produkte"<?= $ansicht === 'produkte' ? ' class="aktiv"' : '' ?>>Produkte</a>
@@ -437,115 +397,7 @@ function tabelle_ausgeben(array $zeilen) {
     <?php if ($fehler): ?><p class="fehler"><?= h($fehler) ?></p><?php endif; ?>
     <?php if ($hinweis): ?><p class="fehler"><?= h($hinweis) ?></p><?php endif; ?>
 
-    <?php if ($ansicht === 'start'): ?>
-        <section class="hero">
-            <h2>Lunch with a view</h2>
-            <p class="lead">Dein Lunch an deinem schönsten Ort, egal wo auf der Welt.</p>
-            <p>OTW (On The Way) macht nachhaltige Lunch-Sets aus Lunchbox, Trinkflasche, Besteckhülle und Tasche. Mit der Challenge <strong>#TakeOTWfurther</strong> kannst du dein Set behalten, wenn du deinen Lunch an einem besonderen Ort geniesst und darüber postest.</p>
-            <p><a class="knopf" href="?ansicht=shop">Zum Shop</a> <a class="knopf hell" href="?ansicht=challenge">Zur Challenge</a></p>
-        </section>
-
-        <h3>So funktioniert's</h3>
-        <ol class="schritte">
-            <li><strong>Anmelden:</strong> Du meldest dich an, gibst deinen öffentlichen Instagram-Account an und wählst Farbe und Version deines Sets.</li>
-            <li><strong>Set erhalten:</strong> OTW schickt dir das ganze Set nach Hause.</li>
-            <li><strong>Lunch geniessen:</strong> Innerhalb von 7 Tagen isst du deinen Lunch an einem besonderen Ort.</li>
-            <li><strong>Posten:</strong> Mindestens 3 Instagram-Stories und ein Reel mit @OTW, #TakeOTWfurther und #Werbung.</li>
-            <li><strong>Prüfung:</strong> Das OTW-Marketingteam prüft deine Beiträge.</li>
-            <li><strong>Set behalten:</strong> Sind alle Beiträge fristgerecht gepostet und geprüft, gehört dir das Set.</li>
-        </ol>
-
-        <h3>Unser Sortiment</h3>
-        <div class="karten klein">
-            <?php foreach ($extra['kategorien'] ?? [] as $k): ?>
-                <a class="karte" href="?ansicht=shop&amp;kategorie=<?= urlencode($k['Kategorie']) ?>">
-                    <strong><?= h($k['Kategorie']) ?></strong>
-                    <span><?= (int)$k['n'] ?> Produkte</span>
-                </a>
-            <?php endforeach; ?>
-            <a class="karte" href="?ansicht=sets">
-                <strong>Sets</strong>
-                <span><?= (int)($extra['sets'] ?? 0) ?> verfügbar</span>
-            </a>
-        </div>
-
-    <?php elseif ($ansicht === 'shop'): ?>
-        <h2>Shop</h2>
-        <p class="filter">
-            <a href="?ansicht=shop"<?= $kat === '' ? ' class="aktiv"' : '' ?>>Alle</a>
-            <?php foreach ($kategorien as $k): ?>
-                <a href="?ansicht=shop&amp;kategorie=<?= urlencode($k) ?>"<?= $kat === $k ? ' class="aktiv"' : '' ?>><?= h($k === 'Besteckhuelle' ? 'Besteckhülle' : $k) ?></a>
-            <?php endforeach; ?>
-        </p>
-        <?php if (!$zeilen): ?><p>Keine Produkte gefunden.</p><?php endif; ?>
-        <div class="karten">
-            <?php foreach ($zeilen as $p): ?>
-                <article class="karte produktkarte">
-                    <?php if (!empty($p['Bild'])): ?>
-                        <img src="<?= h($p['Bild']) ?>" alt="<?= h($p['Produktname']) ?>" width="400" height="300" loading="lazy">
-                    <?php endif; ?>
-                    <h3><?= h($p['Produktname']) ?></h3>
-                    <p class="info"><?= h($p['Material']) ?> · <?= h($p['Farbe']) ?> · <?= h($p['Groesse']) ?></p>
-                    <p class="preis"><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</p>
-                    <p class="info"><?= (int)($p['Lagerbestand'] ?? 0) > 0 ? 'Auf Lager: ' . (int)$p['Lagerbestand'] : 'Ausverkauft' ?></p>
-                </article>
-            <?php endforeach; ?>
-        </div>
-
-    <?php elseif ($ansicht === 'sets'): ?>
-        <h2>Sets</h2>
-        <p>Das komplette OTW-Set für unterwegs: Lunchbox, Trinkflasche, Besteckhülle und Tasche in deiner Farbe.</p>
-        <?php if (!$zeilen): ?><p>Keine Sets vorhanden.</p><?php endif; ?>
-        <div class="karten">
-            <?php foreach ($zeilen as $z): ?>
-                <article class="karte produktkarte">
-                    <?php if (!empty($z['Bild'])): ?>
-                        <img src="<?= h($z['Bild']) ?>" alt="OTW-Set Version <?= h($z['Version']) ?>" width="400" height="300" loading="lazy">
-                    <?php endif; ?>
-                    <h3>OTW-Set <?= h($z['Version']) ?> <span class="etikett"><?= h($z['Setstatus']) ?></span></h3>
-                    <?php if (!empty($z['Inhalt'])): ?><p class="info"><?= h($z['Inhalt']) ?></p><?php endif; ?>
-                    <p class="preis"><?= h(number_format((float)$z['Setpreis'], 2)) ?> CHF</p>
-                </article>
-            <?php endforeach; ?>
-        </div>
-
-    <?php elseif ($ansicht === 'challenge'): ?>
-        <?php $ch = $extra['challenge'] ?? null; ?>
-        <h2>Challenge</h2>
-        <?php if (!$ch): ?>
-            <p>Es ist noch keine Challenge erfasst.</p>
-        <?php else: ?>
-            <section class="hero">
-                <h3><?= h($ch['Name']) ?> <span class="etikett"><?= h($ch['Challenge_Status']) ?></span></h3>
-                <p class="lead"><?= h($ch['Hashtag']) ?></p>
-                <ul class="fakten">
-                    <li>Mindestalter: <strong><?= (int)$ch['Mindestalter'] ?> Jahre</strong></li>
-                    <li>Teilnehmende: <strong><?= (int)($extra['teilnehmer'] ?? 0) ?></strong></li>
-                    <li>Instagram: <strong>@<?= h($ch['Instagram_Name']) ?></strong></li>
-                </ul>
-                <p>Poste mindestens 3 Stories und ein Reel (min. 1 Minute) mit @OTW, <?= h($ch['Hashtag']) ?> und #Werbung. Dein Account muss öffentlich sein. Die Teilnahme erfolgt auf eigene Verantwortung: Wähle nur Orte, die für dich sicher und erlaubt sind.</p>
-            </section>
-            <h3>Beiträge der Challenge</h3>
-            <?php if (empty($extra['beitraege'])): ?>
-                <p>Noch keine Beiträge.</p>
-            <?php else: ?>
-            <table>
-                <thead><tr><th>Plattform</th><th>Link</th><th>Veröffentlicht am</th><th>Geprüft</th></tr></thead>
-                <tbody>
-                <?php foreach ($extra['beitraege'] as $b): ?>
-                    <tr>
-                        <td><?= h($b['Plattform']) ?></td>
-                        <td><?php if (preg_match('#^https?://#i', (string)$b['URL'])): ?><a href="<?= h($b['URL']) ?>" target="_blank" rel="noopener noreferrer">Beitrag ansehen</a><?php else: ?><?= h($b['URL']) ?><?php endif; ?></td>
-                        <td><?= h($b['Veroeffentlicht_am']) ?></td>
-                        <td><?= (string)$b['Geprueft'] === '1' ? 'Ja' : 'Nein' ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
-        <?php endif; ?>
-
-    <?php elseif ($ansicht === 'produkte'): ?>
+    <?php if ($ansicht === 'produkte'): ?>
         <h2>Produkte verwalten</h2>
 
         <details class="neu">
