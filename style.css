@@ -78,3 +78,7 @@ a.karte:hover { border-color: var(--gruen); }
 .fakten { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.5rem; }
 nav.menue:not(.verwaltung) { border-bottom: none; padding-bottom: .5rem; }
 nav.verwaltung { padding-top: .5rem; padding-bottom: 1rem; }
+
+/* Suchfeld und sortierbare Tabellen */
+.tabellenfilter { display: block; width: 100%; max-width: 320px; margin: 0 0 .6rem; padding: .4rem .7rem; border: 1px solid var(--linie); border-radius: 999px; font: inherit; }
+table.sortierbar th { cursor: pointer; }

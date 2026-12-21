@@ -352,7 +352,8 @@ try {
 // Hilfsfunktion: beliebige Zeilen als HTML-Tabelle
 function tabelle_ausgeben(array $zeilen) {
     if (!$zeilen) { echo '<p>Keine Datensätze.</p>'; return; }
-    echo '<table><thead><tr>';
+    echo '<input type="search" class="tabellenfilter" placeholder="Tabelle durchsuchen …" aria-label="Tabelle durchsuchen">';
+    echo '<table class="sortierbar"><thead><tr>';
     foreach (array_keys($zeilen[0]) as $spalte) { echo '<th>' . h($spalte) . '</th>'; }
     echo '</tr></thead><tbody>';
     foreach ($zeilen as $z) {
@@ -433,7 +434,8 @@ function tabelle_ausgeben(array $zeilen) {
         </form>
         <?php endif; ?>
 
-        <table>
+        <input type="search" class="tabellenfilter" placeholder="Tabelle durchsuchen …" aria-label="Tabelle durchsuchen">
+        <table class="sortierbar">
             <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Set</th><th>Aktionen</th></tr></thead>
             <tbody>
             <?php foreach ($zeilen as $p): ?>
@@ -526,7 +528,8 @@ function tabelle_ausgeben(array $zeilen) {
         <?php if (!$zeilen): ?>
             <p>Keine Datensätze.</p>
         <?php else: ?>
-        <table>
+        <input type="search" class="tabellenfilter" placeholder="Tabelle durchsuchen …" aria-label="Tabelle durchsuchen">
+        <table class="sortierbar">
             <thead><tr>
                 <?php foreach ($tinfo['spalten'] as $sp): ?><th><?= h($sp['Field']) ?></th><?php endforeach; ?>
                 <th>Aktionen</th>
