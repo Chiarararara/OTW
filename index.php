@@ -324,10 +324,10 @@ try {
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    s.Bild AS Bild, s.SetID AS SetNr, s.Setpreis AS Preis
+                    s.Bild AS Bild, s.Setname AS Setname, s.Setpreis AS Preis
                FROM Bestellung b
                JOIN Kunde k ON k.KundenID = b.KundenID
-               LEFT JOIN Produktset s ON s.BestellID = b.BestellID
+               JOIN Produktset s ON s.SetID = b.SetID
               ORDER BY b.Bestelldatum DESC, b.BestellID DESC
               LIMIT 200"
         )->fetchAll();
