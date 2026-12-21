@@ -4,15 +4,17 @@ Das ER-Diagramm (Chen-Notation) ist in der Projektdokumentation, Kapitel 2.2.
 
 | Tabelle | Zweck |
 |---|---|
-| `Produkt` | Einzelprodukte (Artikelnummer, Kategorie, Material, Farbe, Grösse, Preis, Lagerbestand, Bild) |
-| `Produktset` | die vier festen Sets (Version, Setpreis, Setstatus, Bild) |
+| `Produkt` | Einzelprodukte (Artikelnummer, Kategorie, Material, Farbe, Grösse, Preis, Bild) |
+| `Produktset` | die Sets (Setpreis, Bild), gehört zu Challenge und Bestellung |
 | `Produktset_Produkt` | Zwischentabelle Set ↔ Produkt (n:m), nur SetID und ProduktID |
-| `Challenge` | Teilnahme an der Instagram-Challenge |
+| `Challenge` | Instagram-Challenge |
 | `Kunde` | Kundendaten, gehört zu einer Challenge |
-| `Bestellung` | Bestellung inkl. Retoure-Angaben, gehört zu einem Kunden |
+| `Bestellung` | Bestellung, gehört zu einem Kunden |
+| `Bezahlung` | Zahlungen eines Kunden |
+| `Retoure` | Retouren einer Bestellung |
 | `SocialMediaBeitrag` | Instagram-Beiträge einer Challenge |
 
-Beziehungen: Produkt n:m Produktset (über `Produktset_Produkt`), Produktset n:1 Challenge,
-Produktset n:1 Bestellung, Bestellung n:1 Kunde, Kunde n:1 Challenge, SocialMediaBeitrag n:1 Challenge.
+Beziehungen: Produkt n:m Set, Challenge 1:n Set, Bestellung 1:n Set, Kunde 1:n Bestellung,
+Kunde 1:n Bezahlung, Bestellung 1:n Retoure, Challenge 1:n Kunde, Challenge 1:n SocialMediaBeitrag.
 
-Neues Attribut: `Produkt.Lagerbestand` (INT, nicht negativ), SQL siehe `docs/lagerbestand.sql`.
+Änderungen an der Datenbank: siehe `docs/aenderungen.sql`.
