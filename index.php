@@ -320,14 +320,16 @@ try {
             }
         }
     }
-    if ($ansicht === 'bestelluebersicht') {                    // JOIN über drei Tabellen (Bestellung, Kunde, Produktset)
+    if ($ansicht === 'bestelluebersicht') {                    // JOIN über vier Tabellen (Bestellung, Kunde, Produktset, Bezahlung)
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    s.Bild AS Bild, s.Setname AS Setname, s.Setpreis AS Preis
+                    s.Bild AS Bild, s.Setname AS Setname, s.Setpreis AS Preis,
+                    IF(z.BezahlungID IS NULL, 'offen', CONCAT('bezahlt am ', z.Bezahldatum)) AS Zahlung
                FROM Bestellung b
                JOIN Kunde k ON k.KundenID = b.KundenID
                JOIN Produktset s ON s.SetID = b.SetID
+               LEFT JOIN Bezahlung z ON z.BestellID = b.BestellID
               ORDER BY b.Bestelldatum DESC, b.BestellID DESC
               LIMIT 200"
         )->fetchAll();
@@ -386,7 +388,7 @@ function tabelle_ausgeben(array $zeilen) {
         <?php
         $namen = ['Kunde' => 'Kunden', 'Bestellung' => 'Bestellungen', 'Produktset' => 'Produktsets',
                   'Produktset_Produkt' => 'Set-Inhalt', 'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen',
-                  'Challenge' => 'Challenge-Daten', 'SocialMediaBeitrag' => 'Instagram-Beiträge'];
+                  'Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'];
         foreach ($tabellen as $t):
             if ($t === 'Produkt') { continue; } ?>
             <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"<?= ($ansicht === 'tabelle' && ($_GET['tabelle'] ?? '') === $t) ? ' class="aktiv"' : '' ?>><?= h($namen[$t] ?? $t) ?></a>
@@ -483,7 +485,7 @@ function tabelle_ausgeben(array $zeilen) {
         </table>
 
     <?php elseif ($ansicht === 'bestelluebersicht'): ?>
-        <h2>Bestellübersicht (Bestellung + Kunde + Set)</h2>
+        <h2>Bestellübersicht (Bestellung + Kunde + Set + Bezahlung)</h2>
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
