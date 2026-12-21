@@ -212,10 +212,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($aktion === 'neu') {
             $bild = bild_speichern($_FILES['bild'] ?? [], $meldung);
-            $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis, Lagerbestand)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], max(0, (int)($_POST['lagerbestand'] ?? 0))]);
         } elseif ($aktion === 'aendern') {
             $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
             $st->execute([$_POST['id']]);
@@ -228,9 +228,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $bild = null;
             }
             $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
-                                  Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
+                                  Material = ?, Farbe = ?, Groesse = ?, Preis = ?, Lagerbestand = ? WHERE ProduktID = ?')
                 ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], max(0, (int)($_POST['lagerbestand'] ?? 0)), $_POST['id']]);
             if ($bild !== $alt) { bild_loeschen($alt); }   // altes Bild erst nach erfolgreichem UPDATE entfernen
         } elseif ($aktion === 'loeschen') {
             $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
@@ -346,7 +346,7 @@ try {
     if ($ansicht === 'sets') {          // JOIN: Produktset, Produktset_Produkt, Produkt
         $zeilen = $pdo->query(
             "SELECT s.SetID, s.Version, s.Setpreis, s.Setstatus, s.Bild,
-                    GROUP_CONCAT(CONCAT(COALESCE(sp.Menge, 1), ' × ', p.Produktname) ORDER BY p.Produktname SEPARATOR ', ') AS Inhalt
+                    GROUP_CONCAT(p.Produktname ORDER BY p.Produktname SEPARATOR ', ') AS Inhalt
                FROM Produktset s
                LEFT JOIN Produktset_Produkt sp ON sp.SetID = s.SetID
                LEFT JOIN Produkt p ON p.ProduktID = sp.ProduktID
@@ -487,6 +487,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <h3><?= h($p['Produktname']) ?></h3>
                     <p class="info"><?= h($p['Material']) ?> · <?= h($p['Farbe']) ?> · <?= h($p['Groesse']) ?></p>
                     <p class="preis"><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</p>
+                    <p class="info"><?= (int)($p['Lagerbestand'] ?? 0) > 0 ? 'Auf Lager: ' . (int)$p['Lagerbestand'] : 'Ausverkauft' ?></p>
                 </article>
             <?php endforeach; ?>
         </div>
@@ -564,6 +565,7 @@ function tabelle_ausgeben(array $zeilen) {
                 <p><label>Farbe <input name="farbe" maxlength="30"></label></p>
                 <p><label>Grösse <input name="groesse" maxlength="10"></label></p>
                 <p><label>Preis <input name="preis" type="number" step="0.05" min="0" required></label></p>
+                <p><label>Lagerbestand <input name="lagerbestand" type="number" step="1" min="0" value="0" required></label></p>
                 <button>Hinzufügen</button>
             </form>
         </details>
@@ -577,7 +579,7 @@ function tabelle_ausgeben(array $zeilen) {
         <?php endif; ?>
 
         <table>
-            <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Aktionen</th></tr></thead>
+            <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Lager</th><th>Aktionen</th></tr></thead>
             <tbody>
             <?php foreach ($zeilen as $p): ?>
                 <?php if ($edit && (int)$edit['ProduktID'] === (int)$p['ProduktID']): ?>
@@ -600,6 +602,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><input form="edit" name="farbe" maxlength="30" value="<?= h($edit['Farbe']) ?>"></td>
                     <td><input form="edit" name="groesse" maxlength="10" value="<?= h($edit['Groesse']) ?>"></td>
                     <td><input form="edit" name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis']) ?>"></td>
+                    <td><input form="edit" name="lagerbestand" type="number" step="1" min="0" required value="<?= h($edit['Lagerbestand'] ?? 0) ?>"></td>
                     <td>
                         <button form="edit">Speichern</button>
                         <a href="?ansicht=produkte">Abbrechen</a>
@@ -615,6 +618,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><?= h($p['Farbe']) ?></td>
                     <td><?= h($p['Groesse']) ?></td>
                     <td><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</td>
+                    <td><?= (int)($p['Lagerbestand'] ?? 0) ?></td>
                     <td>
                         <a href="?ansicht=produkte&amp;edit=<?= (int)$p['ProduktID'] ?>">Bearbeiten</a>
                         <form class="inline" method="post" data-bestaetigen="Produkt wirklich löschen?">

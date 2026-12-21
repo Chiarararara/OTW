@@ -1,59 +1,18 @@
-# Datenbankmodell
+# Datenbankmodell OTW – On The Way
 
-```mermaid
-erDiagram
-    KATEGORIE ||--o{ PRODUKT : enthaelt
-    KUNDE ||--o{ BESTELLUNG : gibt_auf
-    BESTELLUNG ||--|{ BESTELLPOSITION : besteht_aus
-    PRODUKT ||--o{ BESTELLPOSITION : kommt_vor_in
+Das ER-Diagramm (Chen-Notation) ist in der Projektdokumentation, Kapitel 2.2.
 
-    KATEGORIE {
-        int id PK
-        varchar name
-        text beschreibung
-    }
-    PRODUKT {
-        int id PK
-        int kategorie_id FK
-        varchar name
-        text beschreibung
-        decimal preis
-        int lagerbestand
-        varchar bild
-        tinyint aktiv
-        timestamp erstellt_am
-    }
-    KUNDE {
-        int id PK
-        varchar vorname
-        varchar nachname
-        varchar email UK
-        varchar passwort_hash
-        varchar strasse
-        varchar plz
-        varchar ort
-        timestamp erstellt_am
-    }
-    BESTELLUNG {
-        int id PK
-        int kunde_id FK
-        timestamp bestelldatum
-        enum status
-        decimal gesamtbetrag
-    }
-    BESTELLPOSITION {
-        int id PK
-        int bestellung_id FK
-        int produkt_id FK
-        int menge
-        decimal einzelpreis
-    }
-```
+| Tabelle | Zweck |
+|---|---|
+| `Produkt` | Einzelprodukte (Artikelnummer, Kategorie, Material, Farbe, Grösse, Preis, Lagerbestand, Bild) |
+| `Produktset` | die vier festen Sets (Version, Setpreis, Setstatus, Bild) |
+| `Produktset_Produkt` | Zwischentabelle Set ↔ Produkt (n:m), nur SetID und ProduktID |
+| `Challenge` | Teilnahme an der Instagram-Challenge |
+| `Kunde` | Kundendaten, gehört zu einer Challenge |
+| `Bestellung` | Bestellung inkl. Retoure-Angaben, gehört zu einem Kunden |
+| `SocialMediaBeitrag` | Instagram-Beiträge einer Challenge |
 
-| Tabelle           | Zweck                                                        |
-|-------------------|--------------------------------------------------------------|
-| `kategorie`       | Produktkategorien                                            |
-| `produkt`         | Artikel mit Preis, Lagerbestand und Bild                     |
-| `kunde`           | Registrierte Kunden (Passwort nur als Hash)                  |
-| `bestellung`      | Bestellkopf: Kunde, Datum, Status, Total                     |
-| `bestellposition` | Artikel einer Bestellung inkl. Preis zum Bestellzeitpunkt    |
+Beziehungen: Produkt n:m Produktset (über `Produktset_Produkt`), Produktset n:1 Challenge,
+Produktset n:1 Bestellung, Bestellung n:1 Kunde, Kunde n:1 Challenge, SocialMediaBeitrag n:1 Challenge.
+
+Neues Attribut: `Produkt.Lagerbestand` (INT, nicht negativ), SQL siehe `docs/lagerbestand.sql`.
