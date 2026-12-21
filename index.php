@@ -335,9 +335,9 @@ try {
         )->fetchAll();
     }
     if ($ansicht === 'produkte') {
-        $zeilen = $pdo->query('SELECT * FROM Produkt ORDER BY Produktname')->fetchAll();
+        $zeilen = $pdo->query('SELECT p.*, s.Setname FROM Produkt p LEFT JOIN Produktset s ON s.SetID = p.SetID ORDER BY p.Produktname')->fetchAll();
         if (isset($_GET['edit'])) {
-            $st = $pdo->prepare('SELECT * FROM Produkt WHERE ProduktID = ?');
+            $st = $pdo->prepare('SELECT p.*, s.Setname FROM Produkt p LEFT JOIN Produktset s ON s.SetID = p.SetID WHERE p.ProduktID = ?');
             $st->execute([$_GET['edit']]);
             $edit = $st->fetch() ?: null;
         }
@@ -387,7 +387,7 @@ function tabelle_ausgeben(array $zeilen) {
         <a href="?ansicht=bestelluebersicht"<?= $ansicht === 'bestelluebersicht' ? ' class="aktiv"' : '' ?>>Bestellübersicht</a>
         <?php
         $namen = ['Kunde' => 'Kunden', 'Bestellung' => 'Bestellungen', 'Produktset' => 'Produktsets',
-                  'Produktset_Produkt' => 'Set-Inhalt', 'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen',
+                  'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen',
                   'Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'];
         foreach ($tabellen as $t):
             if ($t === 'Produkt') { continue; } ?>
@@ -432,7 +432,7 @@ function tabelle_ausgeben(array $zeilen) {
         <?php endif; ?>
 
         <table>
-            <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Aktionen</th></tr></thead>
+            <thead><tr><th>Bild</th><th>Artikelnr.</th><th>Name</th><th>Kategorie</th><th>Material</th><th>Farbe</th><th>Grösse</th><th>Preis</th><th>Set</th><th>Aktionen</th></tr></thead>
             <tbody>
             <?php foreach ($zeilen as $p): ?>
                 <?php if ($edit && (int)$edit['ProduktID'] === (int)$p['ProduktID']): ?>
@@ -455,6 +455,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><input form="edit" name="farbe" maxlength="30" value="<?= h($edit['Farbe']) ?>"></td>
                     <td><input form="edit" name="groesse" maxlength="10" value="<?= h($edit['Groesse']) ?>"></td>
                     <td><input form="edit" name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis']) ?>"></td>
+                    <td><?= h($edit['Setname'] ?? '–') ?></td>
                     <td>
                         <button form="edit">Speichern</button>
                         <a href="?ansicht=produkte">Abbrechen</a>
@@ -470,6 +471,7 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><?= h($p['Farbe']) ?></td>
                     <td><?= h($p['Groesse']) ?></td>
                     <td><?= h(number_format((float)$p['Preis'], 2)) ?> CHF</td>
+                    <td><?= h($p['Setname'] ?? '–') ?></td>
                     <td>
                         <a href="?ansicht=produkte&amp;edit=<?= (int)$p['ProduktID'] ?>">Bearbeiten</a>
                         <form class="inline" method="post" data-bestaetigen="Produkt wirklich löschen?">
