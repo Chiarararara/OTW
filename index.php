@@ -320,16 +320,18 @@ try {
             }
         }
     }
-    if ($ansicht === 'bestelluebersicht') {                    // JOIN über vier Tabellen (Bestellung, Kunde, Produktset, Bezahlung)
+    if ($ansicht === 'bestelluebersicht') {                    // JOIN über Bestellung, Kunde, Bestellposition und Produkt
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    s.Bild AS Bild, s.Setname AS Setname, s.Setpreis AS Preis,
-                    IF(z.BezahlungID IS NULL, 'offen', CONCAT('bezahlt am ', z.Bezahldatum)) AS Zahlung
+                    COUNT(p.ProduktID) AS Artikel, COALESCE(SUM(p.Preis), 0) AS Summe,
+                    (SELECT IF(COUNT(*) = 0, 'offen', CONCAT('bezahlt am ', MIN(z.Bezahldatum)))
+                       FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Zahlung
                FROM Bestellung b
                JOIN Kunde k ON k.KundenID = b.KundenID
-               JOIN Produktset s ON s.SetID = b.SetID
-               LEFT JOIN Bezahlung z ON z.BestellID = b.BestellID
+               LEFT JOIN Bestellposition bp ON bp.BestellID = b.BestellID
+               LEFT JOIN Produkt p ON p.ProduktID = bp.ProduktID
+              GROUP BY b.BestellID, b.Bestelldatum, b.Bestellstatus, k.Vorname, k.Nachname
               ORDER BY b.Bestelldatum DESC, b.BestellID DESC
               LIMIT 200"
         )->fetchAll();
@@ -387,7 +389,7 @@ function tabelle_ausgeben(array $zeilen) {
         <a href="?ansicht=bestelluebersicht"<?= $ansicht === 'bestelluebersicht' ? ' class="aktiv"' : '' ?>>Bestellübersicht</a>
         <?php
         $namen = ['Kunde' => 'Kunden', 'Bestellung' => 'Bestellungen', 'Produktset' => 'Produktsets',
-                  'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen',
+                  'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen', 'Bestellposition' => 'Bestellpositionen',
                   'Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'];
         foreach ($tabellen as $t):
             if ($t === 'Produkt') { continue; } ?>
@@ -487,7 +489,7 @@ function tabelle_ausgeben(array $zeilen) {
         </table>
 
     <?php elseif ($ansicht === 'bestelluebersicht'): ?>
-        <h2>Bestellübersicht (Bestellung + Kunde + Set + Bezahlung)</h2>
+        <h2>Bestellübersicht (Bestellung + Kunde + Positionen + Produkt)</h2>
         <?php tabelle_ausgeben($zeilen); ?>
 
     <?php elseif ($ansicht === 'tabelle'): ?>
