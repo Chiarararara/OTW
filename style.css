@@ -54,3 +54,27 @@ input:focus, select:focus { outline: 2px solid var(--gruen); border-color: var(-
 label.klein { display: block; font-size: .85rem; margin-top: .25rem; }
 label.klein input { width: auto; min-width: 0; }
 textarea { padding: .35rem .5rem; border: 1px solid var(--linie); border-radius: 6px; font: inherit; }
+
+/* Startseite, Shop, Sets, Challenge */
+nav.verwaltung { font-size: .9rem; opacity: .9; }
+nav.verwaltung span { align-self: center; color: var(--gruen-dunkel); font-weight: 600; margin-right: .25rem; }
+.hero { background: var(--gruen-hell); border-radius: 14px; padding: 1.5rem; margin-bottom: 1.5rem; }
+.hero h2, .hero h3 { margin-top: 0; }
+.lead { font-size: 1.15rem; color: var(--gruen-dunkel); font-weight: 600; }
+.knopf { display: inline-block; background: var(--gruen-dunkel); color: #fff; padding: .55rem 1.1rem; border-radius: 999px; text-decoration: none; margin: .25rem .5rem .25rem 0; }
+.knopf.hell { background: #fff; color: var(--gruen-dunkel); border: 1px solid var(--gruen-dunkel); }
+.schritte li { margin-bottom: .5rem; }
+.karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; margin: 1rem 0 2rem; }
+.karten.klein { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.karte { background: #fff; border: 1px solid var(--linie); border-radius: 12px; padding: .9rem; text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: .25rem; }
+a.karte:hover { border-color: var(--gruen); }
+.produktkarte img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: #fff; }
+.produktkarte h3 { margin: .4rem 0 0; font-size: 1rem; }
+.produktkarte .info { margin: 0; color: #555; font-size: .9rem; }
+.produktkarte .preis { margin: .25rem 0 0; font-weight: 700; color: var(--gruen-dunkel); }
+.filter a { display: inline-block; padding: .3rem .8rem; border: 1px solid var(--linie); border-radius: 999px; text-decoration: none; color: inherit; margin: 0 .25rem .25rem 0; }
+.filter a.aktiv { background: var(--gruen-dunkel); color: #fff; border-color: var(--gruen-dunkel); }
+.etikett { font-size: .75rem; font-weight: 600; background: var(--gruen-hell); color: var(--gruen-dunkel); padding: .1rem .5rem; border-radius: 999px; vertical-align: middle; }
+.fakten { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.5rem; }
+nav.menue:not(.verwaltung) { border-bottom: none; padding-bottom: .5rem; }
+nav.verwaltung { padding-top: .5rem; padding-bottom: 1rem; }
