@@ -66,6 +66,28 @@ function bild_loeschen(?string $pfad): void {
     }
 }
 
+// ---------- Serverseitige Prüfungen ----------
+class Eingabefehler extends RuntimeException {}
+
+// Prüft die Angaben zu einem Produkt und gibt die SetID (oder null) zurück
+function produkt_pruefen(PDO $pdo, array $post, array $kategorien, int $id = 0): ?int {
+    if (trim($post['artikelnummer'] ?? '') === '' || trim($post['produktname'] ?? '') === '') {
+        throw new Eingabefehler('Artikelnummer und Produktname sind Pflicht.');
+    }
+    if (!in_array($post['kategorie'] ?? '', $kategorien, true)) { throw new Eingabefehler('Unbekannte Kategorie.'); }
+    $preis = $post['preis'] ?? '';
+    if (!is_numeric($preis) || $preis <= 0 || $preis > 10000) { throw new Eingabefehler('Der Preis muss grösser als 0 sein.'); }
+    $set = (int)($post['setid'] ?? 0);
+    if (!$set) { return null; }
+    $st = $pdo->prepare('SELECT Farbe FROM Produktset WHERE SetID = ?');
+    $st->execute([$set]);
+    if ($st->fetchColumn() !== trim($post['farbe'] ?? '')) { throw new Eingabefehler('Die Farbe des Produkts passt nicht zum Set.'); }
+    $st = $pdo->prepare('SELECT COUNT(*) FROM Produkt WHERE SetID = ? AND Kategorie = ? AND ProduktID <> ?');
+    $st->execute([$set, $post['kategorie'], $id]);
+    if ($st->fetchColumn() > 0) { throw new Eingabefehler('Dieses Set hat schon ein Produkt dieser Kategorie.'); }
+    return $set;
+}
+
 // ---------- Allgemeine Tabellenverwaltung (gilt für alle Tabellen ausser Produkt) ----------
 function db_fehler(PDOException $e): string {
     error_log($e->getMessage());
@@ -182,6 +204,9 @@ function werte_lesen(array $info, array $post, ?string $altBild, ?string &$meldu
             if ($s['Null'] === 'YES') { $v = null; }
             elseif ($art !== 'str' && $art !== 'text') { continue; }   // Zahl/Datum leer: Standardwert der Datenbank
         }
+        if ($art === 'dez' && $v !== null && (!is_numeric($v) || $v <= 0)) {
+            throw new Eingabefehler($f . ' muss grösser als 0 sein.');
+        }
         $werte[$f] = $v;
     }
     return $werte;
@@ -211,12 +236,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ziel = 'index.php?ansicht=produkte';
     try {
         if ($aktion === 'neu') {
+            $setid = produkt_pruefen($pdo, $_POST, $kategorien);
             $bild = bild_speichern($_FILES['bild'] ?? [], $meldung);
-            $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            $pdo->prepare('INSERT INTO Produkt (Bild, Artikelnummer, Produktname, Kategorie, Material, Farbe, Groesse, Preis, SetID)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis']]);
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $setid]);
         } elseif ($aktion === 'aendern') {
+            $setid = produkt_pruefen($pdo, $_POST, $kategorien, (int)$_POST['id']);
             $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
             $st->execute([$_POST['id']]);
             $alt = $st->fetchColumn() ?: null;
@@ -228,9 +255,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $bild = null;
             }
             $pdo->prepare('UPDATE Produkt SET Bild = ?, Artikelnummer = ?, Produktname = ?, Kategorie = ?,
-                                  Material = ?, Farbe = ?, Groesse = ?, Preis = ? WHERE ProduktID = ?')
+                                  Material = ?, Farbe = ?, Groesse = ?, Preis = ?, SetID = ? WHERE ProduktID = ?')
                 ->execute([$bild, $_POST['artikelnummer'], $_POST['produktname'], $_POST['kategorie'],
-                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $_POST['id']]);
+                           $_POST['material'], $_POST['farbe'], $_POST['groesse'], $_POST['preis'], $setid, $_POST['id']]);
             if ($bild !== $alt) { bild_loeschen($alt); }   // altes Bild erst nach erfolgreichem UPDATE entfernen
         } elseif ($aktion === 'loeschen') {
             $st = $pdo->prepare('SELECT Bild FROM Produkt WHERE ProduktID = ?');
@@ -259,6 +286,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 bild_loeschen($alt);
             } else {
                 $werte = werte_lesen($info, $_POST, $alt, $meldung);
+                // Die Bestellung einer Teilnahme muss vom selben Kunden stammen
+                if ($name === 'Teilnahme') {
+                    $st = $pdo->prepare('SELECT KundenID FROM Bestellung WHERE BestellID = ?');
+                    $st->execute([$werte['BestellID'] ?? 0]);
+                    if ((int)$st->fetchColumn() !== (int)($werte['KundenID'] ?? 0)) {
+                        throw new Eingabefehler('Diese Bestellung gehört nicht zu diesem Kunden.');
+                    }
+                }
+                // Preis zum Bestellzeitpunkt festhalten, falls keiner eingegeben wurde
+                if ($name === 'Bestellposition' && empty($werte['Einzelpreis']) && !empty($werte['ProduktID'])) {
+                    $st = $pdo->prepare('SELECT Preis FROM Produkt WHERE ProduktID = ?');
+                    $st->execute([$werte['ProduktID']]);
+                    $werte['Einzelpreis'] = $st->fetchColumn() ?: null;
+                }
                 if ($aktion === 't_neu') {
                     $cols = array_keys($werte);
                     $sql = $cols
@@ -277,6 +318,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($meldung) { $meldung .= ' Alle anderen Angaben wurden gespeichert.'; }
     } catch (PDOException $e) {
         $meldung = db_fehler($e);
+    } catch (Eingabefehler $e) {
+        $meldung = $e->getMessage();
     } catch (RuntimeException $e) {
         $meldung = 'Die Aktion konnte nicht ausgeführt werden.';
     }
@@ -322,25 +365,33 @@ try {
     }
     if ($ansicht === 'bestelluebersicht') {                    // JOIN über Bestellung, Kunde, Bestellposition und Produkt
         $zeilen = $pdo->query(
-            "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
-                    CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    COUNT(p.ProduktID) AS Artikel,
-                    GROUP_CONCAT(p.Produktname ORDER BY p.Kategorie SEPARATOR ', ') AS Produkte,
-                    COALESCE(SUM(p.Preis), 0) AS Warenwert,
-                    (SELECT COALESCE(SUM(z.Betrag), 0)
-                       FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Bezahlt,
-                    (SELECT IF(COUNT(*) = 0, 'offen', CONCAT('bezahlt am ', MIN(z.Bezahldatum)))
-                       FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Zahlung
-               FROM Bestellung b
-               JOIN Kunde k ON k.KundenID = b.KundenID
-               LEFT JOIN Bestellposition bp ON bp.BestellID = b.BestellID
-               LEFT JOIN Produkt p ON p.ProduktID = bp.ProduktID
-              GROUP BY b.BestellID, b.Bestelldatum, b.Bestellstatus, k.Vorname, k.Nachname
-              ORDER BY b.Bestelldatum DESC, b.BestellID DESC
+            "SELECT Nr, Datum, Status, Kunde, Art, Artikel, Produkte, Warenwert, Soll, Bezahlt,
+                    CASE WHEN Bezahlt >= Soll AND Soll > 0 THEN CONCAT('bezahlt am ', Zahldatum)
+                         WHEN Bezahlt > 0 THEN 'teilweise bezahlt'
+                         ELSE 'offen' END AS Zahlung
+               FROM (
+                 SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
+                        CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
+                        IF(t.TeilnahmeID IS NULL, 'Kauf', 'Challenge') AS Art,
+                        COUNT(p.ProduktID) AS Artikel,
+                        GROUP_CONCAT(p.Produktname ORDER BY p.Kategorie SEPARATOR ', ') AS Produkte,
+                        COALESCE(SUM(bp.Einzelpreis), 0) AS Warenwert,
+                        IF(t.TeilnahmeID IS NULL, COALESCE(SUM(bp.Einzelpreis), 0), 20.00) AS Soll,
+                        (SELECT COALESCE(SUM(z.Betrag), 0) FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Bezahlt,
+                        (SELECT MAX(z.Bezahldatum) FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Zahldatum
+                   FROM Bestellung b
+                   JOIN Kunde k ON k.KundenID = b.KundenID
+                   LEFT JOIN Teilnahme t ON t.BestellID = b.BestellID
+                   LEFT JOIN Bestellposition bp ON bp.BestellID = b.BestellID
+                   LEFT JOIN Produkt p ON p.ProduktID = bp.ProduktID
+                  GROUP BY b.BestellID, b.Bestelldatum, b.Bestellstatus, k.Vorname, k.Nachname, t.TeilnahmeID
+               ) AS uebersicht
+              ORDER BY Datum DESC, Nr DESC
               LIMIT 200"
         )->fetchAll();
     }
     if ($ansicht === 'produkte') {
+        $sets = $pdo->query('SELECT SetID, Setname FROM Produktset ORDER BY SetID')->fetchAll();
         $zeilen = $pdo->query('SELECT p.*, s.Setname FROM Produkt p LEFT JOIN Produktset s ON s.SetID = p.SetID ORDER BY p.Produktname')->fetchAll();
         if (isset($_GET['edit'])) {
             $st = $pdo->prepare('SELECT p.*, s.Setname FROM Produkt p LEFT JOIN Produktset s ON s.SetID = p.SetID WHERE p.ProduktID = ?');
@@ -440,7 +491,10 @@ function tabelle_ausgeben(array $zeilen) {
                 <p><label>Material <input name="material" maxlength="50"></label></p>
                 <p><label>Farbe <input name="farbe" maxlength="30"></label></p>
                 <p><label>Grösse <input name="groesse" maxlength="10"></label></p>
-                <p><label>Preis <input name="preis" type="number" step="0.05" min="0" required></label></p>
+                <p><label>Preis <input name="preis" type="number" step="0.05" min="0.05" required></label></p>
+                <p><label>Set <select name="setid"><option value="">–</option>
+                    <?php foreach ($sets as $st): ?><option value="<?= (int)$st['SetID'] ?>"><?= h($st['Setname']) ?></option><?php endforeach; ?>
+                    </select></label></p>
                 <button>Hinzufügen</button>
             </form>
         </details>
@@ -477,8 +531,10 @@ function tabelle_ausgeben(array $zeilen) {
                     <td><input form="edit" name="material" maxlength="50" value="<?= h($edit['Material']) ?>"></td>
                     <td><input form="edit" name="farbe" maxlength="30" value="<?= h($edit['Farbe']) ?>"></td>
                     <td><input form="edit" name="groesse" maxlength="10" value="<?= h($edit['Groesse']) ?>"></td>
-                    <td><input form="edit" name="preis" type="number" step="0.05" min="0" required value="<?= h($edit['Preis']) ?>"></td>
-                    <td><?= h($edit['Setname'] ?? '–') ?></td>
+                    <td><input form="edit" name="preis" type="number" step="0.05" min="0.05" required value="<?= h($edit['Preis']) ?>"></td>
+                    <td><select form="edit" name="setid"><option value="">–</option>
+                        <?php foreach ($sets as $st): ?><option value="<?= (int)$st['SetID'] ?>"<?= (int)$edit['SetID'] === (int)$st['SetID'] ? ' selected' : '' ?>><?= h($st['Setname']) ?></option><?php endforeach; ?>
+                        </select></td>
                     <td>
                         <button form="edit">Speichern</button>
                         <a href="?ansicht=produkte">Abbrechen</a>
