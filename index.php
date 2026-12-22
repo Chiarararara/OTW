@@ -144,7 +144,7 @@ function feld_ausgeben(array $s, array $info, array $optionen, $wert, string $fo
     $f = $s['Field'];
     $art = feld_art($s, $info['fk']);
     $attr = $form !== '' ? ' form="' . h($form) . '"' : '';
-    $pflicht = ($s['Null'] === 'NO' && $s['Default'] === null) ? ' required' : '';
+    $pflicht = ($s['Null'] === 'NO' && $s['Default'] === null && $f !== 'Einzelpreis') ? ' required' : '';   // Einzelpreis wird automatisch ergänzt
     $name = ' name="f[' . h($f) . ']"';
     if ($art === 'bild') {
         if ($wert) { echo '<img class="produkt" src="' . h($wert) . '" alt="" width="64" height="64"><br>'; }
@@ -286,13 +286,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 bild_loeschen($alt);
             } else {
                 $werte = werte_lesen($info, $_POST, $alt, $meldung);
-                // Die Bestellung einer Teilnahme muss vom selben Kunden stammen
-                if ($name === 'Teilnahme') {
-                    $st = $pdo->prepare('SELECT KundenID FROM Bestellung WHERE BestellID = ?');
-                    $st->execute([$werte['BestellID'] ?? 0]);
-                    if ((int)$st->fetchColumn() !== (int)($werte['KundenID'] ?? 0)) {
-                        throw new Eingabefehler('Diese Bestellung gehört nicht zu diesem Kunden.');
+                // Regeln der Challenge: Anmeldedaten vollständig, Beiträge nur zu Challenge-Bestellungen
+                if ($name === 'Bestellung') {
+                    if (!empty($werte['ChallengeID'])) {
+                        if (empty($werte['Anmeldedatum']) || empty($werte['Instagram_Name'])) {
+                            throw new Eingabefehler('Für die Challenge braucht es Anmeldedatum und Instagram-Name.');
+                        }
+                    } else {
+                        if ($pk) {
+                            $st = $pdo->prepare('SELECT COUNT(*) FROM SocialMediaBeitrag WHERE BestellID = ?');
+                            $st->execute([$pk['BestellID']]);
+                            if ($st->fetchColumn() > 0) { throw new Eingabefehler('Zu dieser Bestellung gibt es Instagram-Beiträge, die Challenge muss bleiben.'); }
+                        }
+                        $werte['Anmeldedatum'] = null;
+                        $werte['Instagram_Name'] = null;
                     }
+                }
+                if ($name === 'SocialMediaBeitrag') {
+                    $st = $pdo->prepare('SELECT ChallengeID FROM Bestellung WHERE BestellID = ?');
+                    $st->execute([$werte['BestellID'] ?? 0]);
+                    if (!$st->fetchColumn()) { throw new Eingabefehler('Diese Bestellung nimmt an keiner Challenge teil.'); }
                 }
                 // Preis zum Bestellzeitpunkt festhalten, falls keiner eingegeben wurde
                 if ($name === 'Bestellposition' && empty($werte['Einzelpreis']) && !empty($werte['ProduktID'])) {
@@ -372,19 +385,18 @@ try {
                FROM (
                  SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                         CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                        IF(t.TeilnahmeID IS NULL, 'Kauf', 'Challenge') AS Art,
+                        IF(b.ChallengeID IS NULL, 'Kauf', 'Challenge') AS Art,
                         COUNT(p.ProduktID) AS Artikel,
                         GROUP_CONCAT(p.Produktname ORDER BY p.Kategorie SEPARATOR ', ') AS Produkte,
                         COALESCE(SUM(bp.Einzelpreis), 0) AS Warenwert,
-                        IF(t.TeilnahmeID IS NULL, COALESCE(SUM(bp.Einzelpreis), 0), 20.00) AS Soll,
+                        IF(b.ChallengeID IS NULL, COALESCE(SUM(bp.Einzelpreis), 0), 20.00) AS Soll,
                         (SELECT COALESCE(SUM(z.Betrag), 0) FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Bezahlt,
                         (SELECT MAX(z.Bezahldatum) FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Zahldatum
                    FROM Bestellung b
                    JOIN Kunde k ON k.KundenID = b.KundenID
-                   LEFT JOIN Teilnahme t ON t.BestellID = b.BestellID
                    LEFT JOIN Bestellposition bp ON bp.BestellID = b.BestellID
                    LEFT JOIN Produkt p ON p.ProduktID = bp.ProduktID
-                  GROUP BY b.BestellID, b.Bestelldatum, b.Bestellstatus, k.Vorname, k.Nachname, t.TeilnahmeID
+                  GROUP BY b.BestellID, b.Bestelldatum, b.Bestellstatus, k.Vorname, k.Nachname, b.ChallengeID
                ) AS uebersicht
               ORDER BY Datum DESC, Nr DESC
               LIMIT 200"
@@ -446,7 +458,7 @@ function tabelle_ausgeben(array $zeilen) {
             'Sortiment' => ['Produkt' => 'Produkte', 'Produktset' => 'Produktsets'],
             'Verkauf'   => ['Kunde' => 'Kunden', 'Bestelluebersicht' => 'Bestellübersicht', 'Bestellung' => 'Bestellungen',
                             'Bestellposition' => 'Bestellpositionen', 'Bezahlung' => 'Bezahlungen', 'Retoure' => 'Retouren'],
-            'Challenge' => ['Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'],
+            'Challenge' => ['Challenge' => 'Challenges', 'SocialMediaBeitrag' => 'Instagram-Beiträge'],
         ];
         foreach ($menue as $gruppe => $eintraege): ?>
             <div class="gruppe">
