@@ -1,1 +1,0 @@
--- Veraltet, nicht ausfuehren. Es gilt docs/umbau-final.sql

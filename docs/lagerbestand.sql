@@ -1,1 +1,0 @@
--- Veraltet, nicht ausführen. Es gilt docs/aenderungen.sql
