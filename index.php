@@ -324,7 +324,11 @@ try {
         $zeilen = $pdo->query(
             "SELECT b.BestellID AS Nr, b.Bestelldatum AS Datum, b.Bestellstatus AS Status,
                     CONCAT(k.Vorname, ' ', k.Nachname) AS Kunde,
-                    COUNT(p.ProduktID) AS Artikel, COALESCE(SUM(p.Preis), 0) AS Summe,
+                    COUNT(p.ProduktID) AS Artikel,
+                    GROUP_CONCAT(p.Produktname ORDER BY p.Kategorie SEPARATOR ', ') AS Produkte,
+                    COALESCE(SUM(p.Preis), 0) AS Warenwert,
+                    (SELECT COALESCE(SUM(z.Betrag), 0)
+                       FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Bezahlt,
                     (SELECT IF(COUNT(*) = 0, 'offen', CONCAT('bezahlt am ', MIN(z.Bezahldatum)))
                        FROM Bezahlung z WHERE z.BestellID = b.BestellID) AS Zahlung
                FROM Bestellung b

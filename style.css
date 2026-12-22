@@ -82,3 +82,8 @@ nav.verwaltung { padding-top: .5rem; padding-bottom: 1rem; }
 /* Suchfeld und sortierbare Tabellen */
 .tabellenfilter { display: block; width: 100%; max-width: 320px; margin: 0 0 .6rem; padding: .4rem .7rem; border: 1px solid var(--linie); border-radius: 999px; font: inherit; }
 table.sortierbar th { cursor: pointer; }
+
+/* Handy: breite Tabellen seitlich scrollen, die Seite selbst bleibt schmal */
+@media (max-width: 900px) {
+    main table { display: block; overflow-x: auto; }
+}
