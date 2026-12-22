@@ -7,6 +7,7 @@ if (!is_file($konfig)) {
     exit('config.local.php fehlt. Auf dem Server anlegen (Vorlage: config.example.php).');
 }
 $c = require $konfig;
+require __DIR__ . '/auth.php';   // ohne Anmeldung geht es hier nicht weiter
 
 try {
     $pdo = new PDO(
@@ -387,18 +388,34 @@ function tabelle_ausgeben(array $zeilen) {
     <header class="kopf">
         <a href="index.php" class="logo"><img src="img/logo.png" alt="OTW"></a>
         <p class="slogan">Take OTW further.</p>
+        <form method="post"><button name="abmelden" value="1">Abmelden</button></form>
     </header>
     <nav class="menue verwaltung">
-        <span>Verwaltung:</span>
-        <a href="?ansicht=produkte"<?= $ansicht === 'produkte' ? ' class="aktiv"' : '' ?>>Produkte</a>
-        <a href="?ansicht=bestelluebersicht"<?= $ansicht === 'bestelluebersicht' ? ' class="aktiv"' : '' ?>>Bestellübersicht</a>
         <?php
-        $namen = ['Kunde' => 'Kunden', 'Bestellung' => 'Bestellungen', 'Produktset' => 'Produktsets',
-                  'Retoure' => 'Retouren', 'Bezahlung' => 'Bezahlungen', 'Bestellposition' => 'Bestellpositionen',
-                  'Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'];
-        foreach ($tabellen as $t):
-            if ($t === 'Produkt') { continue; } ?>
-            <a href="?ansicht=tabelle&amp;tabelle=<?= urlencode($t) ?>"<?= ($ansicht === 'tabelle' && ($_GET['tabelle'] ?? '') === $t) ? ' class="aktiv"' : '' ?>><?= h($namen[$t] ?? $t) ?></a>
+        // Menue nach Themen: Name der Tabelle => Beschriftung
+        $menue = [
+            'Sortiment' => ['Produkt' => 'Produkte', 'Produktset' => 'Produktsets'],
+            'Verkauf'   => ['Kunde' => 'Kunden', 'Bestelluebersicht' => 'Bestellübersicht', 'Bestellung' => 'Bestellungen',
+                            'Bestellposition' => 'Bestellpositionen', 'Bezahlung' => 'Bezahlungen', 'Retoure' => 'Retouren'],
+            'Challenge' => ['Challenge' => 'Challenges', 'Teilnahme' => 'Teilnahmen', 'SocialMediaBeitrag' => 'Instagram-Beiträge'],
+        ];
+        foreach ($menue as $gruppe => $eintraege): ?>
+            <div class="gruppe">
+                <span><?= h($gruppe) ?>:</span>
+                <?php foreach ($eintraege as $t => $text):
+                    if ($t === 'Produkt') {
+                        $url = '?ansicht=produkte'; $aktiv = $ansicht === 'produkte';
+                    } elseif ($t === 'Bestelluebersicht') {
+                        $url = '?ansicht=bestelluebersicht'; $aktiv = $ansicht === 'bestelluebersicht';
+                    } elseif (in_array($t, $tabellen, true)) {
+                        $url = '?ansicht=tabelle&tabelle=' . urlencode($t);
+                        $aktiv = $ansicht === 'tabelle' && ($_GET['tabelle'] ?? '') === $t;
+                    } else {
+                        continue;
+                    } ?>
+                    <a href="<?= h($url) ?>"<?= $aktiv ? ' class="aktiv"' : '' ?>><?= h($text) ?></a>
+                <?php endforeach; ?>
+            </div>
         <?php endforeach; ?>
     </nav>
     <main>
