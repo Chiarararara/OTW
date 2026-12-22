@@ -7,7 +7,6 @@ if (!is_file($konfig)) {
     exit('config.local.php fehlt. Auf dem Server anlegen (Vorlage: config.example.php).');
 }
 $c = require $konfig;
-require __DIR__ . '/auth.php';   // ohne Anmeldung geht es hier nicht weiter
 
 try {
     $pdo = new PDO(
@@ -388,7 +387,6 @@ function tabelle_ausgeben(array $zeilen) {
     <header class="kopf">
         <a href="index.php" class="logo"><img src="img/logo.png" alt="OTW"></a>
         <p class="slogan">Take OTW further.</p>
-        <form method="post"><button name="abmelden" value="1">Abmelden</button></form>
     </header>
     <nav class="menue verwaltung">
         <?php

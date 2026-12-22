@@ -91,11 +91,3 @@ table.sortierbar th { cursor: pointer; }
 /* Menue: eine Zeile pro Thema */
 .menue .gruppe { display: flex; flex-wrap: wrap; gap: .4rem; flex-basis: 100%; align-items: center; }
 nav.verwaltung .gruppe span { min-width: 6rem; }
-
-/* Login */
-main.login { max-width: 22rem; margin-top: 3rem; }
-main.login img { height: 44px; margin-bottom: 1.5rem; }
-main.login label { display: block; margin-bottom: .8rem; }
-main.login input { display: block; width: 100%; box-sizing: border-box; }
-main.login pre { background: #fff; border: 1px solid var(--linie); padding: .6rem; white-space: pre-wrap; word-break: break-all; }
-.fehler { color: #a11; }

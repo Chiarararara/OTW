@@ -6,7 +6,4 @@ return [
     'db'   => 'otw',
     'user' => 'otw-benutzer',
     'pass' => 'DEIN-DATENBANK-PASSWORT',
-    // Login für die Webseite (Hash erzeugt die Einrichtungsseite):
-    'admin_user' => 'admin',
-    'admin_hash' => '',
 ];
